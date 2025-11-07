@@ -1,0 +1,60 @@
+swagger: "2.0"
+info:
+  title: Tapework API
+  version: 1.0.0
+  description: API for generating signed upload URLs for Firebase users
+
+schemes:
+  - https
+
+paths:
+  /get-upload-url:
+    post:
+      summary: Generate a signed upload URL
+      description: Returns a signed URL for uploading a file to GCS. Requires Firebase Auth.
+      operationId: "get-upload-url"
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          description: File information
+          required: true
+          schema:
+            type: object
+            required:
+              - fileName
+            properties:
+              fileName:
+                type: string
+      responses:
+        200:
+          description: Successfully generated upload URL
+          schema:
+            type: object
+            properties:
+              uploadUrl:
+                type: string
+        400:
+          description: Missing fileName
+        401:
+          description: Unauthorized (invalid or missing Firebase ID token)
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+
+securityDefinitions:
+  firebase:
+    authorizationUrl: ""
+    flow: "implicit"
+    type: "oauth2"
+    x-google-issuer: "https://securetoken.google.com/tapework-4d285"
+    x-google-jwks_uri: "https://www.googleapis.com/service_accounts/v1/metadata/x509/securetoken@system.gserviceaccount.com"
+    x-google-audiences: "tapework-4d285"
+
+x-google-backend:
+  address: https://us-central1-tapework-4d285.cloudfunctions.net/getUploadUrl
+  protocol: h2
