@@ -12,7 +12,7 @@ paths:
     post:
       summary: Generate a signed upload URL
       description: Returns a signed URL for uploading a file to GCS. Requires Firebase Auth.
-      operationId: "get-upload-url"
+      operationId: get-upload-url
       consumes:
         - application/json
       produces:
@@ -29,6 +29,9 @@ paths:
             properties:
               fileName:
                 type: string
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/getUploadUrl
+        protocol: h2
       responses:
         200:
           description: Successfully generated upload URL
@@ -45,6 +48,34 @@ paths:
           description: Internal server error
       security:
         - firebase: []
+  /get-random-clip-url:
+    get:
+      summary: Generate a signed stream URL for a random clip in tapework
+      description: Generate a signed stream URL for a random clip in tapework. Requires Firebase Auth.
+      operationId: get-random-clip-url
+      produces:
+        - application/json
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/getRandomClipUrl
+        protocol: h2
+      responses:
+        200:
+          description: Successfully generated stream URL
+          schema:
+            type: object
+            properties:
+              streamUrl:
+                type: string
+              songName:
+                type: string
+              artistName:
+                type: string
+        401:
+          description: Unauthorized (invalid or missing Firebase ID token)
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
 
 securityDefinitions:
   firebase:
@@ -54,7 +85,3 @@ securityDefinitions:
     x-google-issuer: "https://securetoken.google.com/tapework-4d285"
     x-google-jwks_uri: "https://www.googleapis.com/service_accounts/v1/metadata/x509/securetoken@system.gserviceaccount.com"
     x-google-audiences: "tapework-4d285"
-
-x-google-backend:
-  address: https://us-central1-tapework-4d285.cloudfunctions.net/getUploadUrl
-  protocol: h2

@@ -1,3 +1,5 @@
+/* eslint-disable */
+
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { Storage } from "@google-cloud/storage";
@@ -5,7 +7,7 @@ import { Request, Response } from "express";
 
 const storage = new Storage();
 
-const bucketName = "tapework-clip-uploads";
+const bucketName = "tapework-uploads";
 
 /**
  * Cloud Function to generate a signed URL for uploading files to GCS.
@@ -36,18 +38,20 @@ const getUploadUrl = functions.https
       version: "v4" as const,
       action: "write" as const,
       expires: Date.now() + 15 * 60 * 1000, // 15 minutes
+      contentType: "application/octet-stream",
+      conditions: [
+        ['content-length-range', 0, 5 * 1024 * 1024] // min 0, max 5MB
+      ],
     };
+
+    const safeFileName = encodeURIComponent(request.body.fileName);
 
     // Get a v4 signed URL for writing the file
     const [url] = await storage
       .bucket(bucketName)
-      .file(`${uid}/${request.body.fileName}`)
+      .file(`${uid}/${safeFileName}`)
       .getSignedUrl(options);
 
-    console.log("Generated GET signed URL:");
-    console.log(url);
-    console.log("You can use this URL with any user agent, for example:");
-    console.log(`curl '${url}'`);
     response.status(200).send({ uploadUrl: url });
   });
 

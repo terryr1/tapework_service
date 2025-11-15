@@ -1,0 +1,80 @@
+/* eslint-disable */
+
+import { onObjectFinalized } from "firebase-functions/storage";
+import { Storage } from "@google-cloud/storage";
+import path from "path";
+import { parseStream } from "music-metadata";
+import { Firestore } from "firebase-admin/firestore";
+
+const storage = new Storage();
+const bucket = "tapework-uploads";
+
+/**
+ * Cloud Function to generate a signed URL for uploading files to GCS.
+ * Requires Firebase Auth. Returns a JSON object with { uploadUrl }.
+ */
+const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, async (event) => {
+    const fileBucket = event.data.bucket; // Storage bucket containing the file.
+    const filePath = event.data.name; // File path in the bucket.
+    const bucket = storage.bucket(fileBucket);
+    const metadata = await bucket.file(filePath).getMetadata(); //first element is metadata in the array
+
+
+    //make sure the uploaded file is valid (size and file type etc), if not delete it and also flag the user bc they are doing sketchy shit
+
+    //eventually we want to do some kind of data analysis but p0 we are just doing random. Tempo, key, loudness, danceability, mood, etc.
+
+    // Exit if this is triggered on a file that is not an image.
+    if (!(filePath.endsWith(".m4a") || filePath.endsWith(".mp3")) || Number(metadata[0].size) > 5 * 1024 * 1024) {
+        console.log(metadata[0]);
+        await storage.bucket(fileBucket).file(filePath).delete({});
+        console.log(`Invalid file, deleting: ${filePath}`);
+        return;
+    }
+
+    // Download file into memory from bucket. we should use this eventually to catalog the music but for now this is fine
+    const file = await bucket.file(filePath);
+    const stream = file.createReadStream();
+    let audioDetails;
+
+    try {
+        audioDetails = await parseStream(stream, { mimeType: "audio/mp4" });
+    } catch (err) {
+        console.error("Error reading audio metadata:", err);
+        throw err;
+    }
+
+    console.log(filePath);
+    const parts = filePath.split(path.sep); // works on any OS
+    console.log(parts);
+    const [userId, fileName] = parts;
+    console.log(fileName);
+
+    const songName = decodeURIComponent(path.parse(fileName).name);
+
+
+    const docRef = db.collection("users").doc(userId);
+    const docSnap = await docRef.get();
+
+    if (docSnap.exists) {
+        console.log("Document data:", docSnap.data());
+    } else {
+        // docSnap.data() will be undefined in this case
+        console.log("No such document!");
+    }
+
+    await db.collection("clips").doc().set({
+        path: filePath,
+        title: songName,
+        artistId: userId,
+        artistName: docSnap.data()?.name,
+        duration: audioDetails?.format?.duration ? audioDetails?.format?.duration : 0,
+        uploadedAt: metadata[0].timeCreated,
+        likes: 0,
+        plays: 0,
+        randomKey: Math.random(),
+        reported: false,
+    })
+});
+
+export default generateClipMetadata;
