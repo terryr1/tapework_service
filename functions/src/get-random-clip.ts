@@ -62,7 +62,7 @@ const getRandomClipUrl = (db: Firestore) => functions.https
             .file(documentData.path)
             .getSignedUrl(options);
 
-        response.status(200).send({ streamUrl: url, title: documentData.title, artistName: documentData.artistName});
+        response.status(200).send({ streamUrl: url, clipData: documentData});
     });
 
 export default getRandomClipUrl;

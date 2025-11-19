@@ -25,7 +25,7 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, as
     //eventually we want to do some kind of data analysis but p0 we are just doing random. Tempo, key, loudness, danceability, mood, etc.
 
     // Exit if this is triggered on a file that is not an image.
-    if (!(filePath.endsWith(".m4a") || filePath.endsWith(".mp3")) || Number(metadata[0].size) > 5 * 1024 * 1024) {
+    if (!(filePath.endsWith(".m4a") || filePath.endsWith(".mp3")) || Number(metadata[0].size) > 10 * 1024 * 1024) { //TODO : reduce this to 3 mb from 10
         console.log(metadata[0]);
         await storage.bucket(fileBucket).file(filePath).delete({});
         console.log(`Invalid file, deleting: ${filePath}`);

@@ -6,6 +6,10 @@ import generateClipMetadata from "./generate-clip-metadata";
 import { getFirestore } from "firebase-admin/firestore";
 import createUserDoc from "./new-user-created";
 import getRandomClipUrl from "./get-random-clip";
+import getUser from "./get-user-info";
+import updateUser from "./update-user-details";
+import getArtistClips from "./get-artist-clips";
+import getClipUrl from "./get-stream-url";
 
 initializeApp({
     projectId: "tapework-4d285"
@@ -16,6 +20,10 @@ exports.getUploadUrl = getUploadUrl;
 exports.generateClipMetadata = generateClipMetadata(db);
 exports.createUserDoc = createUserDoc(db);
 exports.getRandomClipUrl = getRandomClipUrl(db);
+exports.getUser = getUser(db);
+exports.updateUser = updateUser(db);
+exports.getArtistClips = getArtistClips(db);
+exports.getClipUrl = getClipUrl(db);
 
 //how do we keep track of how much a user has been listening?
 

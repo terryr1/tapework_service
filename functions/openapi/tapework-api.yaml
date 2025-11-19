@@ -7,6 +7,31 @@ info:
 schemes:
   - https
 
+definitions:
+  clip:
+    type: object
+    properties:
+      artistId:
+        type: string
+      artistName:
+        type: string
+      duration:
+        type: number
+      likes:
+        type: number
+      path:
+        type: string
+      plays:
+        type: number
+      randomKey:
+        type: number
+      reported:
+        type: boolean
+      title:
+        type: string
+      uploadedAt:
+        type: string
+
 paths:
   /get-upload-url:
     post:
@@ -66,10 +91,136 @@ paths:
             properties:
               streamUrl:
                 type: string
-              songName:
+              clipData:
+                $ref: "#/definitions/clip"
+        401:
+          description: Unauthorized (invalid or missing Firebase ID token)
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /get-user:
+    get:
+      summary: Get user data
+      description: Get user data
+      operationId: get-user
+      produces:
+        - application/json
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/getUser
+        protocol: h2
+      responses:
+        200:
+          description: Successfully returned user
+          schema:
+            type: object
+            properties:
+              userData:
+                type: object
+        401:
+          description: Unauthorized (invalid or missing Firebase ID token)
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /update-user:
+    post:
+      summary: update user data
+      description: update user data
+      operationId: update-user
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          description: user data to update
+          required: true
+          schema:
+            type: object
+            required:
+              - handle
+              - name
+            properties:
+              handle:
                 type: string
-              artistName:
+              name:
                 type: string
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/updateUser
+        protocol: h2
+      responses:
+        200:
+          description: Successfully updated user
+        400:
+          description: Missing handle or name
+        401:
+          description: Unauthorized (invalid or missing Firebase ID token)
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /get-clip-url:
+    get:
+      summary: Generate a signed stream URL for a given clip in tapework
+      description: Generate a signed stream URL for a given clip in tapework. Requires Firebase Auth.
+      operationId: get-clip-url
+      produces:
+        - application/json
+      parameters:
+        - in: query
+          name: clipId
+          required: true
+          type: string
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/getClipUrl
+        protocol: h2
+      responses:
+        200:
+          description: Successfully generated stream URL
+          schema:
+            type: object
+            properties:
+              streamUrl:
+                type: string
+              clipData:
+                $ref: "#/definitions/clip"
+        401:
+          description: Unauthorized (invalid or missing Firebase ID token)
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /get-artist-clips:
+    get:
+      summary: get artist clips
+      description: get artist clips
+      operationId: get-artist-clips
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: query
+          name: artistId
+          required: true
+          type: string
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/getArtistClips
+        protocol: h2
+      responses:
+        200:
+          description: Successfully got artist clips
+          schema:
+            type: object
+            properties:
+              clips:
+                type: array
+                items:
+                  $ref: "#/definitions/clip"
+        400:
+          description: Missing artistId
         401:
           description: Unauthorized (invalid or missing Firebase ID token)
         500:

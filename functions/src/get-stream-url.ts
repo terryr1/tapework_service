@@ -1,54 +1,61 @@
 /* eslint-disable */
 
-// import * as functions from "firebase-functions/v1";
-// import * as admin from "firebase-admin";
-// import { Storage } from "@google-cloud/storage";
-// import { Request, Response } from "express";
+import * as functions from "firebase-functions/v1";
+import * as admin from "firebase-admin";
+import { Storage } from "@google-cloud/storage";
+import { Request, Response } from "express";
+import { Firestore } from "firebase-admin/firestore";
 
-// const storage = new Storage();
+const storage = new Storage();
 
-// const bucketName = "tapework-uploads";
+const bucketName = "tapework-uploads";
 
-// /**
-//  * Cloud Function to generate a signed URL for uploading files to GCS.
-//  * Requires Firebase Auth. Returns a JSON object with { uploadUrl }.
-//  */
-// const getUploadUrl = functions.https
-//   .onRequest(async (request: Request, response: Response) => {
-//     const authHeader: string =
-//       request.headers["x-forwarded-authorization"] as string || "";
-//     console.log(`auth header: ${authHeader}`);
+/**
+ * Cloud Function to generate a signed URL for uploading files to GCS.
+ * Requires Firebase Auth. Returns a JSON object with { uploadUrl }.
+ */
+const getClipUrl = (db: Firestore) => functions.https
+    .onRequest(async (request: Request, response: Response) => {
+        const authHeader: string =
+            request.headers["x-forwarded-authorization"] as string || "";
+        console.log(`auth header: ${authHeader}`);
 
-//     if (!authHeader.startsWith("Bearer ")) {
-//       response.status(401).send("Unauthorized");
-//       return;
-//     }
+        if (!authHeader.startsWith("Bearer ")) {
+            response.status(401).send("Unauthorized");
+            return;
+        }
 
-//     const idTokenFromHeader = authHeader.split(" ")[1];
-//     const decodedToken = await admin.auth().verifyIdToken(idTokenFromHeader);
-//     const uid = decodedToken.uid;
+        const idTokenFromHeader = authHeader.split(" ")[1];
+        const decodedToken = await admin.auth().verifyIdToken(idTokenFromHeader);
+        const uid = decodedToken.uid;
+        console.log(uid);
 
-//     const { clipId } = request.body;
-//     if (!clipId) {
-//       response.status(400).send("Missing clipId");
-//       return;
-//     }
+        const { clipId } = request.query;
 
-//     const options = {
-//       version: "v4" as const,
-//       action: "read" as const,
-//       expires: Date.now() + 60 * 60 * 1000, // 60 minutes
-//     };
+        const clipRef = db.collection('clips').doc(clipId as string);
+        const doc = await clipRef.get();
 
-//     //get filepath from the clip id in firestore
+        if (!doc.exists) {
+            throw new Error(`clip id does not exist ${clipId}`);
+        }
 
-//     // Get a v4 signed URL for writing the file
-//     const [url] = await storage
-//       .bucket(bucketName)
-//       .file(filepath)
-//       .getSignedUrl(options);
+        const documentData = doc.data();
 
-//     response.status(200).send({ uploadUrl: url });
-//   });
+        const options = {
+            version: "v4" as const,
+            action: "read" as const,
+            expires: Date.now() + 60 * 60 * 1000, // 60 minutes
+        };
 
-// export default getUploadUrl;
+        //get filepath from the clip id in firestore
+
+        // Get a v4 signed URL for writing the file
+        const [url] = await storage
+            .bucket(bucketName)
+            .file(documentData?.path)
+            .getSignedUrl(options);
+
+        response.status(200).send({ streamUrl: url, clipData: documentData });
+    });
+
+export default getClipUrl;
