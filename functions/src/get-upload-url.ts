@@ -17,7 +17,6 @@ const getUploadUrl = functions.https
   .onRequest(async (request: Request, response: Response) => {
     const authHeader: string =
       request.headers["x-forwarded-authorization"] as string || "";
-    console.log(`auth header: ${authHeader}`);
 
     if (!authHeader.startsWith("Bearer ")) {
       response.status(401).send("Unauthorized");
@@ -28,11 +27,23 @@ const getUploadUrl = functions.https
     const decodedToken = await admin.auth().verifyIdToken(idTokenFromHeader);
     const uid = decodedToken.uid;
 
-    const { fileName } = request.body;
+    const { fileName, mediaType } = request.body;
+
+    console.log(fileName);
+
     if (!fileName) {
       response.status(400).send("Missing fileName");
       return;
     }
+
+    console.log(mediaType)
+
+    if (mediaType !== "clip" && mediaType !== "image") {
+      response.status(400).send("Invalid mediaType");
+      return;
+    }
+
+    console.log('building url');
 
     const options = {
       version: "v4" as const,
@@ -49,7 +60,7 @@ const getUploadUrl = functions.https
     // Get a v4 signed URL for writing the file
     const [url] = await storage
       .bucket(bucketName)
-      .file(`${uid}/${safeFileName}`)
+      .file(`${mediaType}s/${uid}/${safeFileName}`)
       .getSignedUrl(options);
 
     response.status(200).send({ uploadUrl: url });

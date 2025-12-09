@@ -62,7 +62,15 @@ const getRandomClipUrl = (db: Firestore) => functions.https
             .file(documentData.path)
             .getSignedUrl(options);
 
-        response.status(200).send({ streamUrl: url, clipData: documentData});
+        const docRef = db.collection("users").doc(documentData?.artistId);
+        const docSnap = await docRef.get();
+
+        const [imageUrl] = await storage
+            .bucket(bucketName)
+            .file(docSnap.data()?.imagePath)
+            .getSignedUrl(options);
+
+        response.status(200).send({ streamUrl: url, clipData: documentData, imageUrl });
     });
 
 export default getRandomClipUrl;

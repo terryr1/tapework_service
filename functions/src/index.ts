@@ -25,6 +25,8 @@ exports.updateUser = updateUser(db);
 exports.getArtistClips = getArtistClips(db);
 exports.getClipUrl = getClipUrl(db);
 
+//clips composites
+
 //how do we keep track of how much a user has been listening?
 
 //for user account creation we need to keep track of their play time and also number of uploads per month? But we might 

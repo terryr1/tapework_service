@@ -51,9 +51,14 @@ paths:
             type: object
             required:
               - fileName
+              - mediaType
             properties:
               fileName:
                 type: string
+              mediaType:
+                type: string
+                enum: [clip, image]
+                description: "Must be either 'clip' or 'image'"
       x-google-backend:
         address: https://us-central1-tapework-4d285.cloudfunctions.net/getUploadUrl
         protocol: h2
@@ -90,6 +95,8 @@ paths:
             type: object
             properties:
               streamUrl:
+                type: string
+              imageUrl:
                 type: string
               clipData:
                 $ref: "#/definitions/clip"
@@ -183,6 +190,8 @@ paths:
             type: object
             properties:
               streamUrl:
+                type: string
+              imageUrl:
                 type: string
               clipData:
                 $ref: "#/definitions/clip"

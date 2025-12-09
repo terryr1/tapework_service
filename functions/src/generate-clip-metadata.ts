@@ -19,13 +19,35 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, as
     const bucket = storage.bucket(fileBucket);
     const metadata = await bucket.file(filePath).getMetadata(); //first element is metadata in the array
 
+    console.log(filePath);
+    const parts = filePath.split(path.sep); // works on any OS
+    console.log(parts);
+    const [_,userId, fileName] = parts;
+    console.log(fileName);
+
+    if(filePath.startsWith('images/')) {
+        console.log('image upload, skipping clip metadata generation');
+
+        const docRef = db.collection("users").doc(userId);
+        docRef.update({
+            imagePath: filePath
+        })
+        .then(() => {
+            console.log("Document successfully updated!");
+        })
+        .catch((error) => {
+            console.error("Error updating document: ", error);
+        });
+
+        return;
+    }
 
     //make sure the uploaded file is valid (size and file type etc), if not delete it and also flag the user bc they are doing sketchy shit
 
     //eventually we want to do some kind of data analysis but p0 we are just doing random. Tempo, key, loudness, danceability, mood, etc.
 
     // Exit if this is triggered on a file that is not an image.
-    if (!(filePath.endsWith(".m4a") || filePath.endsWith(".mp3")) || Number(metadata[0].size) > 10 * 1024 * 1024) { //TODO : reduce this to 3 mb from 10
+    if (!filePath.startsWith('clips') || !(filePath.endsWith(".m4a") || filePath.endsWith(".mp3")) || Number(metadata[0].size) > 10 * 1024 * 1024) { //TODO : reduce this to 3 mb from 10
         console.log(metadata[0]);
         await storage.bucket(fileBucket).file(filePath).delete({});
         console.log(`Invalid file, deleting: ${filePath}`);
@@ -38,17 +60,11 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, as
     let audioDetails;
 
     try {
-        audioDetails = await parseStream(stream, { mimeType: "audio/mp4" });
+        audioDetails = await parseStream(stream, { mimeType: filePath.endsWith(".mp3") ? "audio/mpeg" : "audio/mp4" });
     } catch (err) {
         console.error("Error reading audio metadata:", err);
         throw err;
     }
-
-    console.log(filePath);
-    const parts = filePath.split(path.sep); // works on any OS
-    console.log(parts);
-    const [userId, fileName] = parts;
-    console.log(fileName);
 
     const songName = decodeURIComponent(path.parse(fileName).name);
 
