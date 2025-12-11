@@ -16,28 +16,33 @@ const bucket = "tapework-uploads";
 const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, async (event) => {
     const fileBucket = event.data.bucket; // Storage bucket containing the file.
     const filePath = event.data.name; // File path in the bucket.
+    const clipIds = event.data.metadata ? event.data.metadata?.['clip-ids'].split(',') : [];
+
     const bucket = storage.bucket(fileBucket);
     const metadata = await bucket.file(filePath).getMetadata(); //first element is metadata in the array
+
+    console.log(event.data.metadata);
+    console.log('clip ids: ' + clipIds);
 
     console.log(filePath);
     const parts = filePath.split(path.sep); // works on any OS
     console.log(parts);
-    const [_,userId, fileName] = parts;
+    const [_, userId, fileName] = parts;
     console.log(fileName);
 
-    if(filePath.startsWith('images/')) {
+    if (filePath.startsWith('images/')) {
         console.log('image upload, skipping clip metadata generation');
 
         const docRef = db.collection("users").doc(userId);
         docRef.update({
             imagePath: filePath
         })
-        .then(() => {
-            console.log("Document successfully updated!");
-        })
-        .catch((error) => {
-            console.error("Error updating document: ", error);
-        });
+            .then(() => {
+                console.log("Document successfully updated!");
+            })
+            .catch((error) => {
+                console.error("Error updating document: ", error);
+            });
 
         return;
     }
@@ -79,15 +84,30 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, as
         console.log("No such document!");
     }
 
-    await db.collection("clips").doc().set({
+    const clipRef = db.collection("clips").doc();
+    const clipId = clipRef.id; // Get the ID here
+
+    // we need to make this a composite, how?
+    await clipRef.set({
         path: filePath,
         title: songName,
         artistId: userId,
         artistName: docSnap.data()?.name,
         duration: audioDetails?.format?.duration ? audioDetails?.format?.duration : 0,
         uploadedAt: metadata[0].timeCreated,
-        likes: 0,
         plays: 0,
+    })
+
+    clipIds.push(clipId);
+
+    await db.collection("composites").doc().set({
+        title: songName,
+        artistId: userId,
+        clipIds: clipIds,
+        artistName: docSnap.data()?.name,
+        duration: audioDetails?.format?.duration ? audioDetails?.format?.duration : 0,
+        uploadedAt: metadata[0].timeCreated,
+        likes: 0,
         randomKey: Math.random(),
         reported: false,
     })

@@ -27,7 +27,7 @@ const getUploadUrl = functions.https
     const decodedToken = await admin.auth().verifyIdToken(idTokenFromHeader);
     const uid = decodedToken.uid;
 
-    const { fileName, mediaType } = request.body;
+    const { fileName, mediaType, clipIds } = request.body;
 
     console.log(fileName);
 
@@ -50,6 +50,9 @@ const getUploadUrl = functions.https
       action: "write" as const,
       expires: Date.now() + 15 * 60 * 1000, // 15 minutes
       contentType: "application/octet-stream",
+      extensionHeaders: {
+        'x-goog-meta-clip-ids': clipIds
+      },
       conditions: [
         ['content-length-range', 0, 5 * 1024 * 1024] // min 0, max 5MB
       ],
