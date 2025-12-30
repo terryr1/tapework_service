@@ -71,7 +71,8 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, as
         throw err;
     }
 
-    const songName = decodeURIComponent(path.parse(fileName).name);
+    const decodedFileName = decodeURIComponent(path.parse(fileName).name);
+    const songName = decodedFileName.substring(decodedFileName.indexOf('_') + 1);
 
 
     const docRef = db.collection("users").doc(userId);
@@ -109,6 +110,7 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, as
         uploadedAt: metadata[0].timeCreated,
         likes: 0,
         randomKey: Math.random(),
+        plays: 0,
         reported: false,
     })
 });

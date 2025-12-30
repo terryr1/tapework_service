@@ -58,7 +58,7 @@ const getUploadUrl = functions.https
       ],
     };
 
-    const safeFileName = encodeURIComponent(request.body.fileName);
+    const safeFileName = mediaType == 'clip' ? `${Date.now()}_${encodeURIComponent(request.body.fileName)}` : `${uid}.jpg`;
 
     // Get a v4 signed URL for writing the file
     const [url] = await storage

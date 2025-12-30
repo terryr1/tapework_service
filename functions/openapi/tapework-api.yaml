@@ -31,6 +31,31 @@ definitions:
         type: string
       uploadedAt:
         type: string
+  composite:
+    type: object
+    properties:
+      artistId:
+        type: string
+      artistName:
+        type: string
+      clipIds:
+        type: array
+        items:
+          type: string
+      likes:
+        type: number
+      duration:
+        type: number
+      plays:
+        type: number
+      randomKey:
+        type: number
+      reported:
+        type: boolean
+      title:
+        type: string
+      uploadedAt:
+        type: string  
 
 paths:
   /get-upload-url:
@@ -124,6 +149,8 @@ paths:
             properties:
               userData:
                 type: object
+              imageUrl:
+                type: string
         401:
           description: Unauthorized (invalid or missing Firebase ID token)
         500:
@@ -189,10 +216,8 @@ paths:
           schema:
             type: object
             properties:
-              streamUrl:
-                type: string
-              imageUrl:
-                type: string
+              compositeData:
+                type: "#/definitions/composite"
               clipData:
                 $ref: "#/definitions/clip"
         401:
@@ -224,10 +249,14 @@ paths:
           schema:
             type: object
             properties:
-              clips:
+              data:
                 type: array
                 items:
-                  $ref: "#/definitions/clip"
+                  $ref: "#/definitions/composite"
+              hasMore:
+                type: boolean
+              nextPageToken:
+                type: string
         400:
           description: Missing artistId
         401:

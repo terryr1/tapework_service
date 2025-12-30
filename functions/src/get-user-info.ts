@@ -4,6 +4,10 @@ import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
+import { Storage } from "@google-cloud/storage";
+
+const storage = new Storage();
+const bucketName = "tapework-uploads";
 
 /**
  * Cloud Function to generate a signed URL for uploading files to GCS.
@@ -35,7 +39,18 @@ const getUser = (db: Firestore) => functions.https
             console.log("No such document!");
         }
 
-        response.status(200).send({ userData: docSnap.data() });
+        const options = {
+            version: "v4" as const,
+            action: "read" as const,
+            expires: Date.now() + 60 * 60 * 1000, // 60 minutes
+        };
+
+        const [imageUrl] = await storage
+            .bucket(bucketName)
+            .file(docSnap.data()?.imagePath)
+            .getSignedUrl(options);
+
+        response.status(200).send({ userData: docSnap.data(), imageUrl });
     });
 
 export default getUser;

@@ -5,6 +5,7 @@ import * as admin from "firebase-admin";
 import { Storage } from "@google-cloud/storage";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
+import { Composite } from "./get-stream-url";
 
 const storage = new Storage();
 
@@ -22,7 +23,6 @@ export type ClipDetails = {
     title: string,
     uploadedAt: string
     id: string,
-    imageUrl: string,
     streamUrl: string
 }
 
@@ -59,21 +59,11 @@ const getRandomClipUrl = (db: Firestore) => functions.https
                 .get();
         }
 
-        const compositeData = snapshot.docs[0].data();
+        const compositeData = {...(snapshot.docs[0].data() as Composite), id: snapshot.docs[0].id};
 
         const clipsSnapshot = await db.collection('clips')
             .where(admin.firestore.FieldPath.documentId(), 'in', compositeData.clipIds)
             .get();
-
-        const artistIds = clipsSnapshot.docs.map(doc => doc.data().artistId);
-
-        const artistsSnapshot = await db.collection("users")
-            .where(admin.firestore.FieldPath.documentId(), 'in', artistIds)
-            .get();
-
-        const imageMap = new Map<string, string>(
-            artistsSnapshot.docs.map(doc => [doc.id, doc.data().imagePath])
-        );
 
         const options = {
             version: "v4" as const,
@@ -85,11 +75,6 @@ const getRandomClipUrl = (db: Firestore) => functions.https
             const [url] = await storage
                 .bucket(bucketName)
                 .file(doc.data().path)
-                .getSignedUrl(options);
-
-            const [imageUrl] = await storage
-                .bucket(bucketName)
-                .file(imageMap.get(doc.data().artistId) as string)
                 .getSignedUrl(options);
 
             return {
@@ -105,13 +90,18 @@ const getRandomClipUrl = (db: Firestore) => functions.https
                 title: doc.data().title,
                 uploadedAt: doc.data().uploadedAt,
                 streamUrl: url,
-                imageUrl: imageUrl
             }
         });
 
-        const clips: ClipDetails[] = await Promise.all(clipDetailsPromises);
 
-        response.status(200).send({ clipData: clips });
+        const clips: ClipDetails[] = await Promise.all(clipDetailsPromises);
+        clips.sort((clip1, clip2) => {
+            if (clip1.uploadedAt < clip2.uploadedAt) return 1;
+            if (clip1.uploadedAt > clip2.uploadedAt) return -1;
+            return 0;
+        })
+
+        response.status(200).send({ clipData: clips, compositeData });
     });
 
 export default getRandomClipUrl;

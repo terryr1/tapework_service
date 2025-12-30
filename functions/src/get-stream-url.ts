@@ -5,10 +5,25 @@ import * as admin from "firebase-admin";
 import { Storage } from "@google-cloud/storage";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
+import { ClipDetails } from "./get-random-clip";
 
 const storage = new Storage();
 
 const bucketName = "tapework-uploads";
+
+export type Composite = {
+    clipIds: string[];
+    artistId: string;
+    artistName: string;
+    duration: number;
+    likes: number;
+    plays: number;
+    randomKey: string;
+    reported: boolean;
+    title: string;
+    uploadedAt: string;
+    // add other known fields here
+  };
 
 /**
  * Cloud Function to generate a signed URL for uploading files to GCS.
@@ -32,14 +47,18 @@ const getClipUrl = (db: Firestore) => functions.https
 
         const { clipId } = request.query;
 
-        const clipRef = db.collection('clips').doc(clipId as string);
+        const clipRef = db.collection('composites').doc(clipId as string);
         const doc = await clipRef.get();
 
         if (!doc.exists) {
-            throw new Error(`clip id does not exist ${clipId}`);
+            throw new Error(`No clip with id ${clipId}`);
         }
 
-        const documentData = doc.data();
+        const compositeData = {...(doc.data() as Composite), id: doc.id};
+
+        const clipsSnapshot = await db.collection('clips')
+            .where(admin.firestore.FieldPath.documentId(), 'in', compositeData.clipIds)
+            .get();
 
         const options = {
             version: "v4" as const,
@@ -47,23 +66,37 @@ const getClipUrl = (db: Firestore) => functions.https
             expires: Date.now() + 60 * 60 * 1000, // 60 minutes
         };
 
-        //get filepath from the clip id in firestore
+        const clipDetailsPromises = clipsSnapshot.docs.map(async (doc, idx) => {
+            const [url] = await storage
+                .bucket(bucketName)
+                .file(doc.data().path)
+                .getSignedUrl(options);
 
-        // Get a v4 signed URL for writing the file
-        const [url] = await storage
-            .bucket(bucketName)
-            .file(documentData?.path)
-            .getSignedUrl(options);
+            return {
+                id: doc.id,
+                artistId: doc.data().artistId,
+                artistName: doc.data().artistName,
+                duration: doc.data().duration,
+                likes: doc.data().likes,
+                path: doc.data().path,
+                plays: doc.data().plays,
+                randomKey: doc.data().randomKey,
+                reported: doc.data().reported,
+                title: doc.data().title,
+                uploadedAt: doc.data().uploadedAt,
+                streamUrl: url,
+            }
+        });
 
-        const docRef = db.collection("users").doc(documentData?.artistId);
-        const docSnap = await docRef.get();
 
-        const [imageUrl] = await storage
-            .bucket(bucketName)
-            .file(docSnap.data()?.imagePath)
-            .getSignedUrl(options);
+        const clips: ClipDetails[] = await Promise.all(clipDetailsPromises);
+        clips.sort((clip1, clip2) => {
+            if (clip1.uploadedAt < clip2.uploadedAt) return 1;
+            if (clip1.uploadedAt > clip2.uploadedAt) return -1;
+            return 0;
+        })
 
-        response.status(200).send({ streamUrl: url, clipData: documentData, imageUrl });
+        response.status(200).send({ clipData: clips, compositeData });
     });
 
 export default getClipUrl;
