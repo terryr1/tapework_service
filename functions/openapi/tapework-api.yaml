@@ -56,6 +56,23 @@ definitions:
         type: string
       uploadedAt:
         type: string  
+  user:
+    type: object
+    properties:
+      followerCount:
+        type: number
+      followingCount:
+        type: number
+      handle:
+        type: string
+      imagePath:
+        type: string
+      name:
+        type: string
+      totalListeningTime:
+        type: number
+      userId:
+        type: string
 
 paths:
   /get-upload-url:
@@ -217,7 +234,7 @@ paths:
             type: object
             properties:
               compositeData:
-                type: "#/definitions/composite"
+                $ref: "#/definitions/composite"
               clipData:
                 $ref: "#/definitions/clip"
         401:
@@ -257,6 +274,73 @@ paths:
                 type: boolean
               nextPageToken:
                 type: string
+        400:
+          description: Missing artistId
+        401:
+          description: Unauthorized (invalid or missing Firebase ID token)
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /search-artists:
+    get:
+      summary: search artist
+      description: search artist
+      operationId: search-artists
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: query
+          name: searchTerm
+          required: true
+          type: string
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/searchArtists
+        protocol: h2
+      responses:
+        200:
+          description: Successfully got artist clips
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/definitions/user"
+              hasMore:
+                type: boolean
+              nextPageToken:
+                type: string
+        400:
+          description: Missing artistId
+        401:
+          description: Unauthorized (invalid or missing Firebase ID token)
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /new-subscription:
+    post:
+      summary: add artist subscription
+      description: add artist subscription
+      operationId: new-subscription
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: query
+          name: artistId
+          required: true
+          type: string
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/newSubscription
+        protocol: h2
+      responses:
+        200:
+          description: Successfully added artist subscription
         400:
           description: Missing artistId
         401:

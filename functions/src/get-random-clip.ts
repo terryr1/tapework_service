@@ -45,21 +45,68 @@ const getRandomClipUrl = (db: Firestore) => functions.https
         const uid = decodedToken.uid;
         console.log(uid);
 
-        const ref = db.collection("composites")
-            .where("randomKey", ">=", Math.random())
-            .orderBy("randomKey")
-            .limit(1);
+        const feedSnap = await db
+            .collection("users")
+            .doc(uid)
+            .collection("feed")
+            .orderBy("priority", "desc")
+            .limit(1)
+            .get();
 
-        let snapshot = await ref.get();
+        if (feedSnap.empty) {
 
-        if (snapshot.empty) {
-            snapshot = await db.collection("composites")
-                .orderBy("randomKey")
-                .limit(1)
-                .get();
+            //eventually this is where we need to add an algorithm
+            const ref = db.collection("composites")
+                // .where("randomKey", ">=", Math.random())
+                .orderBy("uploadedAt")
+                .limit(50);
+
+            let snapshot = await ref.get();
+            const compositeIds = snapshot.docs.map(doc => doc.id);
+
+            const batch = db.batch();
+
+            compositeIds.forEach(compositeId => {
+                const feedRef = db
+                    .collection("users")
+                    .doc(uid)
+                    .collection("feed")
+                    .doc(compositeId);
+
+                batch.set(feedRef, {
+                    addedAt: admin.firestore.FieldValue.serverTimestamp(),
+                    source: 'random',
+                    compositeId: compositeId,
+                    priority: Date.now() - 1000000000 //lowering the priority so when we add subscriptions will always be higher
+                });
+            });
+
+            await batch.commit();
         }
 
-        const compositeData = {...(snapshot.docs[0].data() as Composite), id: snapshot.docs[0].id};
+        const retrySnap = await db
+            .collection("users")
+            .doc(uid)
+            .collection("feed")
+            .orderBy("priority", "desc")
+            .limit(1)
+            .get();
+
+        if (retrySnap.empty) {
+            response.status(404).send({ error: "No songs available" });
+            return;
+        }
+
+        const feedItem = retrySnap.docs[0];
+
+        // subscriberIds: admin.firestore.FieldValue.arrayRemove(userId)
+
+        //what we are gonna start doing is just returning whatever is next in the user feed.
+        //if the feed has less than 50 items or less than the number of songs availabl
+        //i think we dont actually need to check for duplicates bc it will be a duplicate every 100 items or so? idk tho for now lets just ignore that maybe
+
+        const compositeDocRef = await db.collection("composites").doc(feedItem.id).get();
+        const compositeData = { ...(compositeDocRef.data() as Composite), id: feedItem.id };
 
         const clipsSnapshot = await db.collection('clips')
             .where(admin.firestore.FieldPath.documentId(), 'in', compositeData.clipIds)
@@ -100,6 +147,9 @@ const getRandomClipUrl = (db: Firestore) => functions.https
             if (clip1.uploadedAt > clip2.uploadedAt) return -1;
             return 0;
         })
+
+        // Remove from feed
+        await feedItem.ref.delete();
 
         response.status(200).send({ clipData: clips, compositeData });
     });

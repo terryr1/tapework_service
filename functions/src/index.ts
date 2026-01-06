@@ -10,6 +10,9 @@ import getUser from "./get-user-info";
 import updateUser from "./update-user-details";
 import getArtistClips from "./get-artist-clips";
 import getClipUrl from "./get-stream-url";
+import searchArtists from "./search-artist";
+import newSubscription from "./new-subscription";
+import onCompositeCreated from "./on-composite-created";
 
 initializeApp({
     projectId: "tapework-4d285"
@@ -24,6 +27,9 @@ exports.getUser = getUser(db);
 exports.updateUser = updateUser(db);
 exports.getArtistClips = getArtistClips(db);
 exports.getClipUrl = getClipUrl(db);
+exports.searchArtists = searchArtists(db);
+exports.newSubscription = newSubscription(db);
+exports.onCompositeCreated = onCompositeCreated;
 
 //clips composites
 

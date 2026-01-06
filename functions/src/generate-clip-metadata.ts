@@ -47,6 +47,8 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, as
         return;
     }
 
+    //we need to add the song to subscribers feeds !
+
     //make sure the uploaded file is valid (size and file type etc), if not delete it and also flag the user bc they are doing sketchy shit
 
     //eventually we want to do some kind of data analysis but p0 we are just doing random. Tempo, key, loudness, danceability, mood, etc.
