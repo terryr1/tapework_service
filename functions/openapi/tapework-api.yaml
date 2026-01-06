@@ -349,6 +349,34 @@ paths:
           description: Internal server error
       security:
         - firebase: []
+  /get-prev-clip:
+    get:
+      summary: Get last clip from history
+      description: Generate a signed stream URL for a composite in tapework. Requires Firebase Auth.
+      operationId: get-prev-clip
+      produces:
+        - application/json
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/getPrevClip
+        protocol: h2
+      responses:
+        200:
+          description: Successfully generated stream URL
+          schema:
+            type: object
+            properties:
+              streamUrl:
+                type: string
+              imageUrl:
+                type: string
+              clipData:
+                $ref: "#/definitions/clip"
+        401:
+          description: Unauthorized (invalid or missing Firebase ID token)
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
 
 securityDefinitions:
   firebase:
