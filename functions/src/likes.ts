@@ -4,6 +4,7 @@ import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { FieldValue, Firestore } from "firebase-admin/firestore";
+import { isExplicit, userBlocksExplicit } from "./explicit";
 
 // Likes live in users/{uid}/likes/{compositeId}, with the time liked. One
 // document per like keeps each user's list unbounded and easy to page.
@@ -97,10 +98,15 @@ export const getLikedClips = (db: Firestore) => gatewayOnly.https
             }
 
             const compositeRefs = likes.docs.map((like) => db.collection("composites").doc(like.id));
-            const composites = await db.getAll(...compositeRefs);
+            const [composites, hideExplicit] = await Promise.all([
+                db.getAll(...compositeRefs),
+                userBlocksExplicit(db, uid),
+            ]);
 
+            // Explicit songs are hidden (not unliked) while the setting is on
             const data = composites
                 .filter((doc) => doc.exists)
+                .filter((doc) => !(hideExplicit && isExplicit(doc.data())))
                 .map((doc) => ({ compositeId: doc.id, compositeData: doc.data() }));
 
             response.status(200).send({ data });

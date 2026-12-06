@@ -4,6 +4,7 @@ import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
+import { isExplicit, userBlocksExplicit } from "./explicit";
 
 const MAX_RESULTS = 10;
 // The artist and song lists are kept in memory this long per server, so
@@ -11,7 +12,7 @@ const MAX_RESULTS = 10;
 const CACHE_MS = 60 * 1000;
 
 type ArtistHit = { userId: string; name: string; handle: string };
-type SongHit = { compositeId: string; title: string; artistId: string; artistName: string; uploadedAt: string };
+type SongHit = { compositeId: string; title: string; artistId: string; artistName: string; uploadedAt: string; explicit: boolean };
 
 let cache: { at: number; artists: ArtistHit[]; songs: SongHit[] } | null = null;
 
@@ -25,7 +26,7 @@ const searchable = async (db: Firestore) => {
     if (cache && Date.now() - cache.at < CACHE_MS) return cache;
     const [users, composites] = await Promise.all([
         db.collection("users").select("userId", "name", "handle").get(),
-        db.collection("composites").select("title", "artistId", "artistName", "uploadedAt", "reported").get(),
+        db.collection("composites").select("title", "artistId", "artistName", "uploadedAt", "reported", "explicit").get(),
     ]);
     const artists = users.docs
         .map((doc) => ({
@@ -42,6 +43,7 @@ const searchable = async (db: Firestore) => {
             artistId: (doc.data().artistId as string) || "",
             artistName: (doc.data().artistName as string) || "",
             uploadedAt: (doc.data().uploadedAt as string) || "",
+            explicit: isExplicit(doc.data()),
         }))
         .filter((song) => song.title && song.artistId);
     cache = { at: Date.now(), artists, songs };
@@ -70,8 +72,9 @@ const searchArtists = (db: Firestore) => gatewayOnly.https
             response.status(401).send("Unauthorized");
             return;
         }
+        let uid: string;
         try {
-            await admin.auth().verifyIdToken(authHeader.split(" ")[1]);
+            uid = (await admin.auth().verifyIdToken(authHeader.split(" ")[1])).uid;
         } catch {
             response.status(401).send("Unauthorized");
             return;
@@ -85,7 +88,15 @@ const searchArtists = (db: Firestore) => gatewayOnly.https
         }
 
         try {
-            const { artists, songs } = await searchable(db);
+            const [{ artists, songs: allSongs }, hideExplicit] = await Promise.all([
+                searchable(db),
+                userBlocksExplicit(db, uid),
+            ]);
+            // Explicit songs are left out for listeners who block them (but
+            // never their own)
+            const songs = hideExplicit
+                ? allSongs.filter((song) => !song.explicit || song.artistId === uid)
+                : allSongs;
 
             const artistHits = artists
                 .map((artist) => {

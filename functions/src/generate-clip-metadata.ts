@@ -6,6 +6,7 @@ import path from "path";
 import { parseStream } from "music-metadata";
 import { Firestore } from "firebase-admin/firestore";
 import { moderateImage } from "./moderate-image";
+import { anyLayerExplicit } from "./explicit";
 import { PENDING_PREFIX, processPendingProfileImage, RESIZED_FLAG, resizeProfileImage } from "./resize-profile-image";
 
 const storage = new Storage();
@@ -22,6 +23,8 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
     // Uploads can carry metadata without clip-ids (profile images, and the
     // resized image this function writes back), so don't assume it's there
     const clipIds = event.data.metadata?.['clip-ids']?.split(',').filter(Boolean) ?? [];
+    // The creator marked this recording explicit (newer app versions only)
+    const markedExplicit = event.data.metadata?.['explicit'] === 'true';
 
     const bucket = storage.bucket(fileBucket);
     const metadata = await bucket.file(filePath).getMetadata(); //first element is metadata in the array
@@ -136,6 +139,9 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
     const clipRef = db.collection("clips").doc();
     const clipId = clipRef.id; // Get the ID here
 
+    // The song is explicit if this layer is, or any layer it was recorded over
+    const songExplicit = markedExplicit || await anyLayerExplicit(db, clipIds);
+
     // we need to make this a composite, how?
     await clipRef.set({
         path: filePath,
@@ -145,6 +151,7 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         duration: audioDetails?.format?.duration ? audioDetails?.format?.duration : 0,
         uploadedAt: metadata[0].timeCreated,
         plays: 0,
+        explicit: markedExplicit,
     })
 
     clipIds.push(clipId);
@@ -160,6 +167,7 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         randomKey: Math.random(),
         plays: 0,
         reported: false,
+        explicit: songExplicit,
     })
 });
 

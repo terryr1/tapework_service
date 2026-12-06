@@ -190,14 +190,14 @@ paths:
           required: true
           schema:
             type: object
-            required:
-              - handle
-              - name
+            description: Either name and handle, or blockExplicit on its own (the setting).
             properties:
               handle:
                 type: string
               name:
                 type: string
+              blockExplicit:
+                type: boolean
       x-google-backend:
         address: https://us-central1-tapework-4d285.cloudfunctions.net/updateUser
         protocol: h2

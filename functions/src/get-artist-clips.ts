@@ -4,6 +4,7 @@ import { gatewayOnly } from "./gateway-only";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
+import { blocksExplicit, isExplicit } from "./explicit";
 
 const COMPOSITES_PER_PAGE = 10; // Adjust based on your needs
 
@@ -60,17 +61,23 @@ const getArtistClips = (db: Firestore) => gatewayOnly.https
             }
 
             const subscribers = db.collection("users").doc(artistId).collection("subscribers");
-            const [compositesSnapshot, followers, mine, artistDoc] = await Promise.all([
+            const [compositesSnapshot, followers, mine, artistDoc, viewerDoc] = await Promise.all([
                 query.get(),
                 subscribers.count().get(),
                 subscribers.doc(uid).get(),
                 db.collection("users").doc(artistId).get(),
+                db.collection("users").doc(uid).get(),
             ]);
 
-            const data = compositesSnapshot.docs.map(doc => ({
-                compositeId: doc.id,
-                compositeData: doc.data(),
-            }));
+            // Explicit songs are left out for listeners who block them (you
+            // always see all of your own)
+            const hideExplicit = uid !== artistId && blocksExplicit(viewerDoc.data());
+            const data = compositesSnapshot.docs
+                .filter(doc => !(hideExplicit && isExplicit(doc.data())))
+                .map(doc => ({
+                    compositeId: doc.id,
+                    compositeData: doc.data(),
+                }));
             const lastDoc = compositesSnapshot.docs[compositesSnapshot.docs.length - 1];
 
             response.status(200).send({

@@ -54,8 +54,18 @@ const getUploadUrl = gatewayOnly.https
       // Only clips carry clip ids. Signing this header for images (with no
       // value) made the signature require a header the app never sends, so
       // every profile photo upload was rejected by Storage.
+      // The explicit header is signed only when the app says whether the
+      // recording is explicit (newer versions), so older versions, which
+      // don't send it, can still upload.
       ...(mediaType === "clip"
-        ? { extensionHeaders: { 'x-goog-meta-clip-ids': clipIds } }
+        ? {
+          extensionHeaders: {
+            'x-goog-meta-clip-ids': clipIds,
+            ...(typeof request.body.explicit === "boolean"
+              ? { 'x-goog-meta-explicit': request.body.explicit ? 'true' : 'false' }
+              : {}),
+          },
+        }
         : {}),
       conditions: [
         ['content-length-range', 0, 5 * 1024 * 1024] // min 0, max 5MB

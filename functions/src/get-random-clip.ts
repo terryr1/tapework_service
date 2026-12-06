@@ -6,12 +6,15 @@ import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import { clipsWithUrls } from "./clip-urls";
 import { Composite } from "./get-stream-url";
+import { blocksExplicit, isExplicit } from "./explicit";
 
 export type { ClipDetails } from "./clip-urls";
 
 const HISTORY_LIMIT = 100;
 // Deleted songs to skip over in the feed before giving up
 const MAX_SKIPPED = 5;
+// With explicit songs blocked, more of the feed may need skipping
+const MAX_SKIPPED_FILTERED = 20;
 
 /** A song with its layers' stream URLs, or null if it no longer exists */
 const songFor = async (db: Firestore, compositeId: string) => {
@@ -101,17 +104,23 @@ const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
                 return;
             }
 
-            // Skip songs deleted since they were added to the feed
+            // Skip songs deleted since they were added to the feed, and
+            // explicit songs for listeners who block them (taken out of
+            // their feed, so they're skipped only once)
+            const blockExplicit = blocksExplicit(userData);
+            const usable = (s: Awaited<ReturnType<typeof songFor>>) =>
+                !!s && !(blockExplicit && isExplicit(s.compositeData));
+            const maxSkipped = blockExplicit ? MAX_SKIPPED_FILTERED : MAX_SKIPPED;
             let feedItem = top.docs[0];
             let song = await songFor(db, feedItem.id);
-            for (let skipped = 0; !song && skipped < MAX_SKIPPED; skipped++) {
+            for (let skipped = 0; !usable(song) && skipped < maxSkipped; skipped++) {
                 await feedItem.ref.delete();
                 const nextTop = await topOfFeed();
                 if (nextTop.empty) break;
                 feedItem = nextTop.docs[0];
                 song = await songFor(db, feedItem.id);
             }
-            if (!song) {
+            if (!song || !usable(song)) {
                 response.status(404).send({ error: "No songs available" });
                 return;
             }

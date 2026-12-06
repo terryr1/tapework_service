@@ -17,6 +17,8 @@ export type Composite = {
     reported: boolean;
     title: string;
     uploadedAt: string;
+    // Explicit audio (any layer marked explicit by its creator)
+    explicit?: boolean;
     // add other known fields here
 };
 

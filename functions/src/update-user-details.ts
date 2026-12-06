@@ -33,6 +33,19 @@ const updateUser = (db: Firestore) => gatewayOnly.https
             return;
         }
 
+        // Settings only (no name or handle): "Block explicit content"
+        if (typeof request.body?.blockExplicit === "boolean" && request.body?.name === undefined) {
+            try {
+                const blockExplicit: boolean = request.body.blockExplicit;
+                await db.collection("users").doc(uid).set({ blockExplicit }, { merge: true });
+                response.status(200).send({ blockExplicit });
+            } catch (error) {
+                console.error("Error updating settings:", error);
+                response.status(500).send("Internal server error");
+            }
+            return;
+        }
+
         const name = typeof request.body?.name === "string" ? request.body.name.trim() : "";
         const handle = typeof request.body?.handle === "string" ? request.body.handle.trim().replace(/^@/, "") : "";
         if (!name || !handle || name.length > 60 || handle.length > 30) {
