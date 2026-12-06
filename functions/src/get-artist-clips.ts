@@ -60,10 +60,11 @@ const getArtistClips = (db: Firestore) => gatewayOnly.https
             }
 
             const subscribers = db.collection("users").doc(artistId).collection("subscribers");
-            const [compositesSnapshot, followers, mine] = await Promise.all([
+            const [compositesSnapshot, followers, mine, artistDoc] = await Promise.all([
                 query.get(),
                 subscribers.count().get(),
                 subscribers.doc(uid).get(),
+                db.collection("users").doc(artistId).get(),
             ]);
 
             const data = compositesSnapshot.docs.map(doc => ({
@@ -78,6 +79,9 @@ const getArtistClips = (db: Firestore) => gatewayOnly.https
                 hasMore: compositesSnapshot.docs.length === pageLimit,
                 followerCount: followers.data().count,
                 isFollowing: mine.exists,
+                // When the artist's photo last changed, so the app can show
+                // a new one at once instead of its cached copy
+                artistImageUpdatedAt: artistDoc.get("imageUpdatedAt") ?? null,
             });
 
         } catch (error) {
