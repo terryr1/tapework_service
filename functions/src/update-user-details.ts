@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
@@ -15,7 +15,7 @@ const BATCH_LIMIT = 450;
  * Songs and layers keep their own copy of the artist's name, so a new name
  * is written to those too; otherwise old songs would keep the old name.
  */
-const updateUser = (db: Firestore) => functions.https
+const updateUser = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         const authHeader: string =
             request.headers["x-forwarded-authorization"] as string || "";

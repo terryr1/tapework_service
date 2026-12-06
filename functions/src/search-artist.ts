@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
@@ -61,7 +61,7 @@ const rank = (text: string, term: string) => {
  * GET ?searchTerm=<text>. Requires Firebase Auth.
  * Returns { data: artists, songs }; `data` keeps the old field name.
  */
-const searchArtists = (db: Firestore) => functions.https
+const searchArtists = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         const authHeader: string =
             request.headers["x-forwarded-authorization"] as string || "";

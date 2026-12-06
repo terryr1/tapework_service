@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
@@ -14,7 +14,7 @@ const COMPOSITES_PER_PAGE = 10; // Adjust based on your needs
  * - limit: number (optional, default 10)
  * - startAfter: string (optional, composite doc ID for pagination)
  */
-const getArtistClips = (db: Firestore) => functions.https
+const getArtistClips = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         try {
             const authHeader: string =

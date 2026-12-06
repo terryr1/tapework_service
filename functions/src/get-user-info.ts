@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
@@ -10,7 +10,7 @@ import { Firestore } from "firebase-admin/firestore";
  * (It used to also sign a URL for the profile photo, which the app never
  * used: photos load from their public address. That cost a round trip.)
  */
-const getUser = (db: Firestore) => functions.https
+const getUser = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         const authHeader: string =
             request.headers["x-forwarded-authorization"] as string || "";

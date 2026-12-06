@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
@@ -15,7 +15,7 @@ const HISTORY_LIMIT = 100;
  * The previous song in the signed-in user's history, which becomes the one
  * currently playing. Returns {} when there's nothing further back.
  */
-const getPrevClip = (db: Firestore) => functions.https
+const getPrevClip = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         const authHeader: string =
             request.headers["x-forwarded-authorization"] as string || "";

@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
@@ -28,7 +28,7 @@ const songFor = async (db: Firestore, compositeId: string) => {
  * so the app can download it ahead of time; the app then calls without
  * peek when Next is tapped.
  */
-const getRandomClipUrl = (db: Firestore) => functions.https
+const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         const authHeader: string =
             request.headers["x-forwarded-authorization"] as string || "";

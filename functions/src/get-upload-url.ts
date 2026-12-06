@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Storage } from "@google-cloud/storage";
 import { Request, Response } from "express";
@@ -13,7 +13,7 @@ const bucketName = "tapework-uploads";
  * Cloud Function to generate a signed URL for uploading files to GCS.
  * Requires Firebase Auth. Returns a JSON object with { uploadUrl }.
  */
-const getUploadUrl = functions.https
+const getUploadUrl = gatewayOnly.https
   .onRequest(async (request: Request, response: Response) => {
     const authHeader: string =
       request.headers["x-forwarded-authorization"] as string || "";

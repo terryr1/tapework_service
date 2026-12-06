@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
@@ -9,7 +9,7 @@ import { Firestore } from "firebase-admin/firestore";
  * Report a composite or clip as copyrighted or inappropriate.
  * Body: { compositeId: string, reason: 'copyright' | 'inappropriate' | 'not_interested' }
  */
-const reportContent = (db: Firestore) => functions.https
+const reportContent = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         try {
             const authHeader: string =

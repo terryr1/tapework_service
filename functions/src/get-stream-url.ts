@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
@@ -24,7 +24,7 @@ export type Composite = {
  * One song (composite) with its layers' stream URLs.
  * GET ?clipId=<compositeId>. Requires Firebase Auth.
  */
-const getClipUrl = (db: Firestore) => functions.https
+const getClipUrl = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         const authHeader: string =
             request.headers["x-forwarded-authorization"] as string || "";

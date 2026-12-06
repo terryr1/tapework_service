@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { FieldValue, Firestore } from "firebase-admin/firestore";
@@ -37,7 +37,7 @@ const verifyCaller = async (request: Request, response: Response): Promise<strin
  * POST { compositeId: string, liked: boolean }
  * Likes (liked: true) or unlikes (liked: false) a song for the caller.
  */
-export const likeClip = (db: Firestore) => functions.https
+export const likeClip = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         if (request.method !== "POST") {
             response.status(405).send("Method not allowed");
@@ -80,7 +80,7 @@ export const likeClip = (db: Firestore) => functions.https
  * shape as getArtistClips: { data: [{ compositeId, compositeData }] }.
  * Songs that were deleted since being liked are left out.
  */
-export const getLikedClips = (db: Firestore) => functions.https
+export const getLikedClips = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
         const uid = await verifyCaller(request, response);
         if (!uid) return;
