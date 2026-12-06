@@ -8,27 +8,35 @@ import * as admin from "firebase-admin";
 const COMPOSITES_PER_PAGE = 10; // Adjust based on your needs
 
 /**
- * Get artist clips with pagination
+ * An artist's songs, with pagination, plus follow info for the artist page.
  * Query params:
  * - artistId: string (required)
  * - limit: number (optional, default 10)
  * - startAfter: string (optional, composite doc ID for pagination)
+ * Returns { data, nextPageToken, hasMore, followerCount, isFollowing }.
  */
 const getArtistClips = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
+        const authHeader: string =
+            request.headers["x-forwarded-authorization"] as string || "";
+
+        if (!authHeader.startsWith("Bearer ")) {
+            response.status(401).send("Unauthorized");
+            return;
+        }
+
+        let uid: string;
         try {
-            const authHeader: string =
-                request.headers["x-forwarded-authorization"] as string || "";
-            console.log(`auth header: ${authHeader}`);
+            uid = (await admin.auth().verifyIdToken(authHeader.split(" ")[1])).uid;
+        } catch {
+            response.status(401).send("Unauthorized");
+            return;
+        }
 
-            if (!authHeader.startsWith("Bearer ")) {
-                response.status(401).send("Unauthorized");
-                return;
-            }
-
+        try {
             const { artistId, startAfter, limit } = request.query;
 
-            if (!artistId || typeof artistId !== 'string') {
+            if (!artistId || typeof artistId !== 'string' || artistId.includes('/')) {
                 response.status(400).send("artistId is required");
                 return;
             }
@@ -45,51 +53,31 @@ const getArtistClips = (db: Firestore) => gatewayOnly.https
                 .limit(pageLimit);
 
             if (startAfter && typeof startAfter === 'string') {
-                const startAfterDoc = await db.collection("composites")
-                    .doc(startAfter)
-                    .get();
+                const startAfterDoc = await db.collection("composites").doc(startAfter).get();
                 if (startAfterDoc.exists) {
                     query = query.startAfter(startAfterDoc);
                 }
             }
 
-            const compositesSnapshot = await query.get();
+            const subscribers = db.collection("users").doc(artistId).collection("subscribers");
+            const [compositesSnapshot, followers, mine] = await Promise.all([
+                query.get(),
+                subscribers.count().get(),
+                subscribers.doc(uid).get(),
+            ]);
 
-            if (compositesSnapshot.empty) {
-                response.status(200).send({
-                    data: [],
-                    nextPageToken: null,
-                    hasMore: false
-                });
-                return;
-            }
-
-            // Collect all unique clip IDs across all composites
-            const allClipIds = new Set<string>();
-            compositesSnapshot.docs.forEach(doc => {
-                const clipIds = doc.data().clipIds || [];
-                clipIds.forEach((id: string) => allClipIds.add(id));
-            });
-
-            const responseArray = compositesSnapshot.docs.map(doc => {
-                const compositeData = doc.data();
-
-                return {
-                    compositeId: doc.id,
-                    compositeData,
-                };
-            });
-
-            // Determine if there are more results
+            const data = compositesSnapshot.docs.map(doc => ({
+                compositeId: doc.id,
+                compositeData: doc.data(),
+            }));
             const lastDoc = compositesSnapshot.docs[compositesSnapshot.docs.length - 1];
-            const nextPageToken = lastDoc ? lastDoc.id : null;
-
-            console.log(responseArray);
 
             response.status(200).send({
-                data: responseArray,
-                nextPageToken,
-                hasMore: compositesSnapshot.docs.length === pageLimit
+                data,
+                nextPageToken: lastDoc ? lastDoc.id : null,
+                hasMore: compositesSnapshot.docs.length === pageLimit,
+                followerCount: followers.data().count,
+                isFollowing: mine.exists,
             });
 
         } catch (error) {

@@ -73,3 +73,69 @@ export const resizeProfileImage = async (bucketName: string, filePath: string): 
     );
     return true;
 };
+
+// New profile photos are uploaded here first, checked for explicit content,
+// and only then copied to their public spot (images/<uid>/<uid>.jpg). A
+// rejected photo never replaces the user's current one.
+export const PENDING_PREFIX = "pending-images/";
+
+/**
+ * Checks a just-uploaded photo in pending-images/<uid>/..., then publishes
+ * it as the user's profile photo (resized, as JPEG) or rejects it. Records
+ * the outcome on the user doc (imageUpdatedAt or imageRejectedAt), which
+ * the app watches after uploading. The pending file is always deleted.
+ */
+export const processPendingProfileImage = async (
+    db: FirebaseFirestore.Firestore,
+    bucketName: string,
+    pendingPath: string,
+    moderate: (image: Buffer) => Promise<{ allowed: boolean; reason?: string }>
+) => {
+    const uid = pendingPath.slice(PENDING_PREFIX.length).split("/")[0];
+    if (!uid) return;
+    const bucket = storage.bucket(bucketName);
+    const pending = bucket.file(pendingPath);
+    const userRef = db.collection("users").doc(uid);
+
+    try {
+        const [original] = await pending.download();
+
+        let verdict: { allowed: boolean; reason?: string };
+        try {
+            verdict = await moderate(original);
+        } catch (error) {
+            // Never publish a photo that couldn't be checked
+            console.error("Could not check profile photo:", error);
+            verdict = { allowed: false, reason: "unchecked" };
+        }
+
+        if (!verdict.allowed) {
+            console.warn(`Rejected profile photo for ${uid}: ${verdict.reason}`);
+            await userRef.update({ imageRejectedAt: Date.now(), imageRejectedReason: verdict.reason ?? "explicit" });
+            return;
+        }
+
+        const resized = await sharp(original, { failOn: "none" })
+            .rotate() // apply EXIF orientation
+            .resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality: JPEG_QUALITY, mozjpeg: true })
+            .toBuffer();
+
+        const finalPath = `images/${uid}/${uid}.jpg`;
+        await bucket.file(finalPath).save(resized, {
+            resumable: false,
+            contentType: "image/jpeg",
+            metadata: {
+                cacheControl: "public, max-age=3600",
+                // Tells the upload trigger this one is already processed
+                metadata: { [RESIZED_FLAG]: "true" },
+            },
+        });
+        await userRef.update({ imagePath: finalPath, imageUpdatedAt: Date.now() });
+        console.log(`Published profile photo for ${uid}: ${original.length} -> ${resized.length} bytes`);
+    } finally {
+        await pending.delete({ ignoreNotFound: true }).catch((error) =>
+            console.error("Could not delete pending photo", error)
+        );
+    }
+};

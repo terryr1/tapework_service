@@ -1,6 +1,7 @@
 /* eslint-disable */
 
 import { gatewayOnly } from "./gateway-only";
+import { PENDING_PREFIX } from "./resize-profile-image";
 import * as admin from "firebase-admin";
 import { Storage } from "@google-cloud/storage";
 import { Request, Response } from "express";
@@ -61,12 +62,16 @@ const getUploadUrl = gatewayOnly.https
       ],
     };
 
-    const safeFileName = mediaType == 'clip' ? `${Date.now()}_${encodeURIComponent(request.body.fileName)}` : `${uid}.jpg`;
+    // Profile photos go to pending-images/ first: the upload trigger checks
+    // them for explicit content before publishing to images/<uid>/<uid>.jpg
+    const objectPath = mediaType == 'clip'
+      ? `clips/${uid}/${Date.now()}_${encodeURIComponent(request.body.fileName)}`
+      : `${PENDING_PREFIX}${uid}/${Date.now()}`;
 
     // Get a v4 signed URL for writing the file
     const [url] = await storage
       .bucket(bucketName)
-      .file(`${mediaType}s/${uid}/${safeFileName}`)
+      .file(objectPath)
       .getSignedUrl(options);
 
     response.status(200).send({ uploadUrl: url });

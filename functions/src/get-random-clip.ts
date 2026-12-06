@@ -10,6 +10,8 @@ import { Composite } from "./get-stream-url";
 export type { ClipDetails } from "./clip-urls";
 
 const HISTORY_LIMIT = 100;
+// Deleted songs to skip over in the feed before giving up
+const MAX_SKIPPED = 5;
 
 /** A song with its layers' stream URLs, or null if it no longer exists */
 const songFor = async (db: Firestore, compositeId: string) => {
@@ -99,14 +101,22 @@ const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
                 return;
             }
 
-            const feedItem = top.docs[0];
+            // Skip songs deleted since they were added to the feed
+            let feedItem = top.docs[0];
+            let song = await songFor(db, feedItem.id);
+            for (let skipped = 0; !song && skipped < MAX_SKIPPED; skipped++) {
+                await feedItem.ref.delete();
+                const nextTop = await topOfFeed();
+                if (nextTop.empty) break;
+                feedItem = nextTop.docs[0];
+                song = await songFor(db, feedItem.id);
+            }
+            if (!song) {
+                response.status(404).send({ error: "No songs available" });
+                return;
+            }
 
             if (peek) {
-                const song = await songFor(db, feedItem.id);
-                if (!song) {
-                    response.status(404).send({ error: "Song not found" });
-                    return;
-                }
                 response.status(200).send(song);
                 return;
             }
@@ -117,9 +127,9 @@ const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
                 : history
             ).slice(0, HISTORY_LIMIT);
 
-            // The writes run alongside fetching the song, and finish before
-            // the response (the function may be paused after it)
-            const writes = Promise.all([
+            // Finish the writes before responding (the function may be paused
+            // after it)
+            await Promise.all([
                 feedItem.ref.delete(),
                 userRef.update({
                     currentlyPlaying: feedItem.id,
@@ -128,12 +138,6 @@ const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
                     historyIndex: -1,
                 }),
             ]);
-            const [song] = await Promise.all([songFor(db, feedItem.id), writes]);
-
-            if (!song) {
-                response.status(404).send({ error: "Song not found" });
-                return;
-            }
             response.status(200).send(song);
         } catch (error) {
             console.error("Error getting next song:", error);

@@ -16,6 +16,8 @@ import onCompositeCreated from "./on-composite-created";
 import getPrevClip from "./get-prev-clip";
 import reportContent from "./report-content";
 import { getLikedClips, likeClip } from "./likes";
+import deleteComposite from "./delete-composite";
+import sendFeedback from "./send-feedback";
 
 initializeApp({
     projectId: "tapework-4d285"
@@ -37,6 +39,8 @@ exports.getPrevClip = getPrevClip(db);
 exports.reportContent = reportContent(db);
 exports.likeClip = likeClip(db);
 exports.getLikedClips = getLikedClips(db);
+exports.deleteComposite = deleteComposite(db);
+exports.sendFeedback = sendFeedback(db);
 
 //clips composites
 

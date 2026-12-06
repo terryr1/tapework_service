@@ -5,55 +5,76 @@ import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 
+/**
+ * Follow or unfollow an artist.
+ * POST ?artistId=<uid>, body { unfollow?: boolean }. Requires Firebase Auth.
+ * Returns { following, followerCount }.
+ */
 const newSubscription = (db: Firestore) => gatewayOnly.https
     .onRequest(async (request: Request, response: Response) => {
-        try {
-            const authHeader: string =
-                request.headers["x-forwarded-authorization"] as string || "";
-            console.log(`auth header: ${authHeader}`);
+        const authHeader: string =
+            request.headers["x-forwarded-authorization"] as string || "";
 
-            if (!authHeader.startsWith("Bearer ")) {
-                response.status(401).send("Unauthorized");
+        if (!authHeader.startsWith("Bearer ")) {
+            response.status(401).send("Unauthorized");
+            return;
+        }
+
+        let uid: string;
+        try {
+            uid = (await admin.auth().verifyIdToken(authHeader.split(" ")[1])).uid;
+        } catch {
+            response.status(401).send("Unauthorized");
+            return;
+        }
+
+        const artistId = request.query.artistId;
+        if (typeof artistId !== "string" || !artistId || artistId.includes("/")) {
+            response.status(400).send("artistId is required");
+            return;
+        }
+        if (artistId === uid) {
+            response.status(400).send("You can't follow yourself");
+            return;
+        }
+        const unfollow = request.body?.unfollow === true;
+
+        try {
+            const userRef = db.collection("users").doc(uid);
+            const artistRef = db.collection("users").doc(artistId);
+            const subscriptionRef = userRef.collection("subscriptions").doc(artistId);
+            const subscriberRef = artistRef.collection("subscribers").doc(uid);
+
+            // In a transaction, so following twice (or unfollowing twice)
+            // doesn't throw the counts off
+            await db.runTransaction(async (tx) => {
+                const [existing, artist] = await Promise.all([tx.get(subscriberRef), tx.get(artistRef)]);
+                if (!artist.exists) throw new Error("artist-not-found");
+
+                if (unfollow) {
+                    if (!existing.exists) return;
+                    tx.delete(subscriptionRef);
+                    tx.delete(subscriberRef);
+                    tx.update(artistRef, { followerCount: admin.firestore.FieldValue.increment(-1) });
+                    tx.update(userRef, { followingCount: admin.firestore.FieldValue.increment(-1) });
+                } else {
+                    if (existing.exists) return;
+                    const subscribedAt = admin.firestore.FieldValue.serverTimestamp();
+                    tx.set(subscriptionRef, { subscribedAt });
+                    tx.set(subscriberRef, { subscribedAt });
+                    tx.update(artistRef, { followerCount: admin.firestore.FieldValue.increment(1) });
+                    tx.update(userRef, { followingCount: admin.firestore.FieldValue.increment(1) });
+                }
+            });
+
+            const count = await artistRef.collection("subscribers").count().get();
+            response.status(200).send({ following: !unfollow, followerCount: count.data().count });
+        } catch (error: any) {
+            if (error?.message === "artist-not-found") {
+                response.status(404).send("Artist not found");
                 return;
             }
-
-            const { artistId } = request.query;
-
-            const idTokenFromHeader = authHeader.split(" ")[1];
-            const decodedToken = await admin.auth().verifyIdToken(idTokenFromHeader);
-            const uid = decodedToken.uid;
-
-            // Use a batch to update both atomically
-            const batch = db.batch();
-
-            // Add to user's subscriptions subcollection
-            const userSubscriptionRef = db
-                .collection("users")
-                .doc(uid)
-                .collection("subscriptions")
-                .doc(artistId as string);
-
-            batch.set(userSubscriptionRef, {
-                subscribedAt: admin.firestore.FieldValue.serverTimestamp()
-            });
-
-            // Add to artist's subscribers subcollection
-            const artistSubscriberRef = db
-                .collection("users")
-                .doc(artistId as string)
-                .collection("subscribers")
-                .doc(uid);
-
-            batch.set(artistSubscriberRef, {
-                subscribedAt: admin.firestore.FieldValue.serverTimestamp()
-            });
-
-            // Commit both writes together
-            await batch.commit();
-            response.status(200).send({});
-
-        } catch (error) {
-            console.error("Error adding new subscription: ", error);
+            console.error("Error updating follow:", error);
             response.status(500).send("Internal server error");
         }
     });

@@ -5,7 +5,8 @@ import { Storage } from "@google-cloud/storage";
 import path from "path";
 import { parseStream } from "music-metadata";
 import { Firestore } from "firebase-admin/firestore";
-import { resizeProfileImage } from "./resize-profile-image";
+import { moderateImage } from "./moderate-image";
+import { PENDING_PREFIX, processPendingProfileImage, RESIZED_FLAG, resizeProfileImage } from "./resize-profile-image";
 
 const storage = new Storage();
 const bucket = "tapework-uploads";
@@ -34,8 +35,36 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
     const [_, userId, fileName] = parts;
     console.log(fileName);
 
+    // New profile photo: check it for explicit content, then publish it
+    if (filePath.startsWith(PENDING_PREFIX)) {
+        await processPendingProfileImage(db, fileBucket, filePath, moderateImage);
+        return;
+    }
+
     if (filePath.startsWith('images/')) {
         console.log('image upload, skipping clip metadata generation');
+
+        // Already checked and published from pending-images/
+        if (metadata[0].metadata?.[RESIZED_FLAG] === "true") return;
+
+        // An upload straight to images/ (older app versions): check it too,
+        // and remove it if it's explicit
+        try {
+            const [image] = await bucket.file(filePath).download();
+            const verdict = await moderateImage(image);
+            if (!verdict.allowed) {
+                console.warn(`Removed explicit profile photo ${filePath}: ${verdict.reason}`);
+                await bucket.file(filePath).delete({ ignoreNotFound: true });
+                await db.collection("users").doc(userId).update({
+                    imagePath: null,
+                    imageRejectedAt: Date.now(),
+                    imageRejectedReason: verdict.reason,
+                });
+                return;
+            }
+        } catch (error) {
+            console.error("Could not check profile photo:", error);
+        }
 
         const docRef = db.collection("users").doc(userId);
         // imageUpdatedAt lets the app tell a new photo from a cached old one
