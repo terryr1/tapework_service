@@ -5,40 +5,65 @@ import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 
+// Firestore allows at most 500 writes per batch
+const BATCH_LIMIT = 450;
+
 /**
- * Cloud Function to generate a signed URL for uploading files to GCS.
- * Requires Firebase Auth. Returns a JSON object with { uploadUrl }.
+ * Updates the signed-in user's name and handle.
+ * POST { name, handle }. Requires Firebase Auth.
+ *
+ * Songs and layers keep their own copy of the artist's name, so a new name
+ * is written to those too; otherwise old songs would keep the old name.
  */
 const updateUser = (db: Firestore) => functions.https
     .onRequest(async (request: Request, response: Response) => {
         const authHeader: string =
             request.headers["x-forwarded-authorization"] as string || "";
-        console.log(`auth header: ${authHeader}`);
 
         if (!authHeader.startsWith("Bearer ")) {
             response.status(401).send("Unauthorized");
             return;
         }
 
-        const idTokenFromHeader = authHeader.split(" ")[1];
-        const decodedToken = await admin.auth().verifyIdToken(idTokenFromHeader);
-        const uid = decodedToken.uid;
-        console.log(uid);
+        let uid: string;
+        try {
+            uid = (await admin.auth().verifyIdToken(authHeader.split(" ")[1])).uid;
+        } catch {
+            response.status(401).send("Unauthorized");
+            return;
+        }
 
-        const { handle, name } = request.body;
+        const name = typeof request.body?.name === "string" ? request.body.name.trim() : "";
+        const handle = typeof request.body?.handle === "string" ? request.body.handle.trim().replace(/^@/, "") : "";
+        if (!name || !handle || name.length > 60 || handle.length > 30) {
+            response.status(400).send("name and handle are required");
+            return;
+        }
 
-        const docRef = db.collection("users").doc(uid);
-        docRef.update({
-            name, handle
-        })
-        .then(() => {
-            console.log("Document successfully updated!");
-        })
-        .catch((error) => {
-            console.error("Error updating document: ", error);
-        });
+        try {
+            const userRef = db.collection("users").doc(uid);
+            const previous = (await userRef.get()).data() ?? {};
+            await userRef.update({ name, handle });
 
-        response.status(200).send();
+            // New name: update it on this artist's songs and layers
+            if (previous.name !== name) {
+                const [composites, clips] = await Promise.all([
+                    db.collection("composites").where("artistId", "==", uid).get(),
+                    db.collection("clips").where("artistId", "==", uid).get(),
+                ]);
+                const docs = [...composites.docs, ...clips.docs];
+                for (let i = 0; i < docs.length; i += BATCH_LIMIT) {
+                    const batch = db.batch();
+                    docs.slice(i, i + BATCH_LIMIT).forEach((doc) => batch.update(doc.ref, { artistName: name }));
+                    await batch.commit();
+                }
+            }
+
+            response.status(200).send({ name, handle });
+        } catch (error) {
+            console.error("Error updating user:", error);
+            response.status(500).send("Internal server error");
+        }
     });
 
 export default updateUser;

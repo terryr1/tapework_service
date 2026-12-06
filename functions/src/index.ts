@@ -13,6 +13,9 @@ import getClipUrl from "./get-stream-url";
 import searchArtists from "./search-artist";
 import newSubscription from "./new-subscription";
 import onCompositeCreated from "./on-composite-created";
+import getPrevClip from "./get-prev-clip";
+import reportContent from "./report-content";
+import { getLikedClips, likeClip } from "./likes";
 
 initializeApp({
     projectId: "tapework-4d285"
@@ -29,7 +32,11 @@ exports.getArtistClips = getArtistClips(db);
 exports.getClipUrl = getClipUrl(db);
 exports.searchArtists = searchArtists(db);
 exports.newSubscription = newSubscription(db);
-exports.onCompositeCreated = onCompositeCreated;
+exports.onCompositeCreated = onCompositeCreated(db);
+exports.getPrevClip = getPrevClip(db);
+exports.reportContent = reportContent(db);
+exports.likeClip = likeClip(db);
+exports.getLikedClips = getLikedClips(db);
 
 //clips composites
 

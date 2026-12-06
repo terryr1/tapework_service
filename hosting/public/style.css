@@ -1,0 +1,18 @@
+:root { color-scheme: light dark; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 32px 20px 64px;
+  line-height: 1.55;
+  color: #111;
+  background: #fff;
+}
+h1 { font-size: 28px; margin-bottom: 4px; }
+h2 { font-size: 19px; margin-top: 32px; }
+.updated { color: #777; font-size: 14px; margin-top: 0; }
+a { color: #FF2400; }
+@media (prefers-color-scheme: dark) {
+  body { color: #eee; background: #0a0a0a; }
+  .updated { color: #999; }
+}

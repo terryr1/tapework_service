@@ -2,14 +2,9 @@
 
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
-import { Storage } from "@google-cloud/storage";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
-import { ClipDetails } from "./get-random-clip";
-
-const storage = new Storage();
-
-const bucketName = "tapework-uploads";
+import { clipsWithUrls } from "./clip-urls";
 
 export type Composite = {
     clipIds: string[];
@@ -23,80 +18,50 @@ export type Composite = {
     title: string;
     uploadedAt: string;
     // add other known fields here
-  };
+};
 
 /**
- * Cloud Function to generate a signed URL for uploading files to GCS.
- * Requires Firebase Auth. Returns a JSON object with { uploadUrl }.
+ * One song (composite) with its layers' stream URLs.
+ * GET ?clipId=<compositeId>. Requires Firebase Auth.
  */
 const getClipUrl = (db: Firestore) => functions.https
     .onRequest(async (request: Request, response: Response) => {
         const authHeader: string =
             request.headers["x-forwarded-authorization"] as string || "";
-        console.log(`auth header: ${authHeader}`);
 
         if (!authHeader.startsWith("Bearer ")) {
             response.status(401).send("Unauthorized");
             return;
         }
 
-        const idTokenFromHeader = authHeader.split(" ")[1];
-        const decodedToken = await admin.auth().verifyIdToken(idTokenFromHeader);
-        const uid = decodedToken.uid;
-        console.log(uid);
-
-        const { clipId } = request.query;
-
-        const clipRef = db.collection('composites').doc(clipId as string);
-        const doc = await clipRef.get();
-
-        if (!doc.exists) {
-            throw new Error(`No clip with id ${clipId}`);
+        try {
+            await admin.auth().verifyIdToken(authHeader.split(" ")[1]);
+        } catch {
+            response.status(401).send("Unauthorized");
+            return;
         }
 
-        const compositeData = {...(doc.data() as Composite), id: doc.id};
+        const { clipId } = request.query;
+        if (typeof clipId !== "string" || !clipId) {
+            response.status(400).send("clipId is required");
+            return;
+        }
 
-        const clipsSnapshot = await db.collection('clips')
-            .where(admin.firestore.FieldPath.documentId(), 'in', compositeData.clipIds)
-            .get();
-
-        const options = {
-            version: "v4" as const,
-            action: "read" as const,
-            expires: Date.now() + 60 * 60 * 1000, // 60 minutes
-        };
-
-        const clipDetailsPromises = clipsSnapshot.docs.map(async (doc, idx) => {
-            const [url] = await storage
-                .bucket(bucketName)
-                .file(doc.data().path)
-                .getSignedUrl(options);
-
-            return {
-                id: doc.id,
-                artistId: doc.data().artistId,
-                artistName: doc.data().artistName,
-                duration: doc.data().duration,
-                likes: doc.data().likes,
-                path: doc.data().path,
-                plays: doc.data().plays,
-                randomKey: doc.data().randomKey,
-                reported: doc.data().reported,
-                title: doc.data().title,
-                uploadedAt: doc.data().uploadedAt,
-                streamUrl: url,
+        try {
+            const doc = await db.collection("composites").doc(clipId).get();
+            if (!doc.exists) {
+                response.status(404).send("Song not found");
+                return;
             }
-        });
 
+            const compositeData = { ...(doc.data() as Composite), id: doc.id };
+            const clipData = await clipsWithUrls(db, compositeData.clipIds);
 
-        const clips: ClipDetails[] = await Promise.all(clipDetailsPromises);
-        clips.sort((clip1, clip2) => {
-            if (clip1.uploadedAt < clip2.uploadedAt) return 1;
-            if (clip1.uploadedAt > clip2.uploadedAt) return -1;
-            return 0;
-        })
-
-        response.status(200).send({ clipData: clips, compositeData });
+            response.status(200).send({ clipData, compositeData });
+        } catch (error) {
+            console.error("Error getting song:", error);
+            response.status(500).send("Internal server error");
+        }
     });
 
 export default getClipUrl;

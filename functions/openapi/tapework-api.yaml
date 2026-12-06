@@ -377,6 +377,100 @@ paths:
           description: Internal server error
       security:
         - firebase: []
+  /report-content:
+    post:
+      summary: Report a composite as copyrighted or inappropriate
+      description: Sets reported flag on composite and writes to review queue. Requires Firebase Auth.
+      operationId: report-content
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - compositeId
+              - reason
+            properties:
+              compositeId:
+                type: string
+              reason:
+                type: string
+                enum: [copyright, inappropriate, not_interested]
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/reportContent
+        protocol: h2
+      responses:
+        200:
+          description: Reported successfully
+        400:
+          description: Missing compositeId or reason
+        401:
+          description: Unauthorized
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /like-clip:
+    post:
+      summary: Like or unlike a song for the signed-in user
+      operationId: like-clip
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - compositeId
+              - liked
+            properties:
+              compositeId:
+                type: string
+              liked:
+                type: boolean
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/likeClip
+        protocol: h2
+      responses:
+        200:
+          description: Like updated
+        400:
+          description: Missing compositeId or liked
+        401:
+          description: Unauthorized
+        404:
+          description: Song not found
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /get-liked-clips:
+    get:
+      summary: The signed-in user's liked songs, most recent first
+      operationId: get-liked-clips
+      produces:
+        - application/json
+      x-google-backend:
+        address: https://us-central1-tapework-4d285.cloudfunctions.net/getLikedClips
+        protocol: h2
+      responses:
+        200:
+          description: Liked songs
+        401:
+          description: Unauthorized
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
 
 securityDefinitions:
   firebase:

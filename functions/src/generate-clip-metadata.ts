@@ -5,6 +5,7 @@ import { Storage } from "@google-cloud/storage";
 import path from "path";
 import { parseStream } from "music-metadata";
 import { Firestore } from "firebase-admin/firestore";
+import { resizeProfileImage } from "./resize-profile-image";
 
 const storage = new Storage();
 const bucket = "tapework-uploads";
@@ -13,10 +14,13 @@ const bucket = "tapework-uploads";
  * Cloud Function to generate a signed URL for uploading files to GCS.
  * Requires Firebase Auth. Returns a JSON object with { uploadUrl }.
  */
-const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, async (event) => {
+// 512MiB: decoding a full-size camera photo to resize it can exceed 256MiB
+const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memory: "512MiB" }, async (event) => {
     const fileBucket = event.data.bucket; // Storage bucket containing the file.
     const filePath = event.data.name; // File path in the bucket.
-    const clipIds = event.data.metadata ? event.data.metadata?.['clip-ids'].split(',') : [];
+    // Uploads can carry metadata without clip-ids (profile images, and the
+    // resized image this function writes back), so don't assume it's there
+    const clipIds = event.data.metadata?.['clip-ids']?.split(',').filter(Boolean) ?? [];
 
     const bucket = storage.bucket(fileBucket);
     const metadata = await bucket.file(filePath).getMetadata(); //first element is metadata in the array
@@ -34,8 +38,12 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, as
         console.log('image upload, skipping clip metadata generation');
 
         const docRef = db.collection("users").doc(userId);
-        docRef.update({
-            imagePath: filePath
+        // imageUpdatedAt lets the app tell a new photo from a cached old one
+        // (the photo's URL never changes). This runs again after the resize
+        // below, so it ends up at the final file's time.
+        await docRef.update({
+            imagePath: filePath,
+            imageUpdatedAt: Date.now(),
         })
             .then(() => {
                 console.log("Document successfully updated!");
@@ -43,6 +51,15 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket }, as
             .catch((error) => {
                 console.error("Error updating document: ", error);
             });
+
+        // Downsize new profile photos in place. Writing the resized file
+        // fires this trigger again; that run sees the resized flag and stops.
+        try {
+            await resizeProfileImage(fileBucket, filePath);
+        } catch (error) {
+            // Keep the original if resizing fails, rather than losing the photo
+            console.error("Error resizing profile image: ", error);
+        }
 
         return;
     }

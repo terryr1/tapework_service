@@ -13,6 +13,8 @@ const createUserDoc = (db: Firestore) => functions.auth.user().onCreate(async (u
           followerCount: 0,
           followingCount: 0,
           totalListeningTime: 0,
+          history: [],
+          historyIndex: -1
         });
         console.log(`Created user doc for ${user.uid}`);
       } catch (err) {

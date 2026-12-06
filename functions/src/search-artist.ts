@@ -1,60 +1,113 @@
 /* eslint-disable */
 
 import * as functions from "firebase-functions/v1";
+import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 
-const COMPOSITES_PER_PAGE = 10; // Adjust based on your needs
+const MAX_RESULTS = 10;
+// The artist and song lists are kept in memory this long per server, so
+// typing doesn't re-read the whole database for every letter
+const CACHE_MS = 60 * 1000;
+
+type ArtistHit = { userId: string; name: string; handle: string };
+type SongHit = { compositeId: string; title: string; artistId: string; artistName: string; uploadedAt: string };
+
+let cache: { at: number; artists: ArtistHit[]; songs: SongHit[] } | null = null;
 
 /**
- * Get artist clips with pagination
- * Query params:
- * - artistId: string (required)
- * - limit: number (optional, default 10)
- * - startAfter: string (optional, composite doc ID for pagination)
+ * Every artist (name + handle) and song (title + artist), only the fields
+ * search needs. Read in full and filtered here, so search ignores case and
+ * matches anywhere in a name, without extra fields or indexes in the
+ * database. Fine for thousands of items; past that, move to a search index.
+ */
+const searchable = async (db: Firestore) => {
+    if (cache && Date.now() - cache.at < CACHE_MS) return cache;
+    const [users, composites] = await Promise.all([
+        db.collection("users").select("userId", "name", "handle").get(),
+        db.collection("composites").select("title", "artistId", "artistName", "uploadedAt", "reported").get(),
+    ]);
+    const artists = users.docs
+        .map((doc) => ({
+            userId: (doc.data().userId as string) || doc.id,
+            name: (doc.data().name as string) || "",
+            handle: (doc.data().handle as string) || "",
+        }))
+        .filter((artist) => artist.name || artist.handle);
+    const songs = composites.docs
+        .filter((doc) => !doc.data().reported)
+        .map((doc) => ({
+            compositeId: doc.id,
+            title: (doc.data().title as string) || "",
+            artistId: (doc.data().artistId as string) || "",
+            artistName: (doc.data().artistName as string) || "",
+            uploadedAt: (doc.data().uploadedAt as string) || "",
+        }))
+        .filter((song) => song.title && song.artistId);
+    cache = { at: Date.now(), artists, songs };
+    return cache;
+};
+
+/** 0 = starts with the term (best), 1 = a word starts with it, 2 = contains it, -1 = no match */
+const rank = (text: string, term: string) => {
+    const lower = text.toLowerCase();
+    if (lower.startsWith(term)) return 0;
+    if (lower.split(/[\s._-]+/).some((word) => word.startsWith(term))) return 1;
+    return lower.includes(term) ? 2 : -1;
+};
+
+/**
+ * Search artists (by name or handle) and songs (by title).
+ * GET ?searchTerm=<text>. Requires Firebase Auth.
+ * Returns { data: artists, songs }; `data` keeps the old field name.
  */
 const searchArtists = (db: Firestore) => functions.https
     .onRequest(async (request: Request, response: Response) => {
+        const authHeader: string =
+            request.headers["x-forwarded-authorization"] as string || "";
+
+        if (!authHeader.startsWith("Bearer ")) {
+            response.status(401).send("Unauthorized");
+            return;
+        }
         try {
-            const authHeader: string =
-                request.headers["x-forwarded-authorization"] as string || "";
-            console.log(`auth header: ${authHeader}`);
+            await admin.auth().verifyIdToken(authHeader.split(" ")[1]);
+        } catch {
+            response.status(401).send("Unauthorized");
+            return;
+        }
 
-            if (!authHeader.startsWith("Bearer ")) {
-                response.status(401).send("Unauthorized");
-                return;
-            }
+        const { searchTerm } = request.query;
+        const term = typeof searchTerm === "string" ? searchTerm.trim().replace(/^@/, "").toLowerCase() : "";
+        if (!term) {
+            response.status(200).send({ data: [], songs: [] });
+            return;
+        }
 
-            const { searchTerm, limit } = request.query;
+        try {
+            const { artists, songs } = await searchable(db);
 
-            if (!searchTerm || typeof searchTerm !== 'string') {
-                response.status(400).send("artistId is required");
-                return;
-            }
+            const artistHits = artists
+                .map((artist) => {
+                    const ranks = [rank(artist.name, term), rank(artist.handle, term)].filter((r) => r >= 0);
+                    return { artist, score: ranks.length ? Math.min(...ranks) : -1 };
+                })
+                .filter((hit) => hit.score >= 0)
+                .sort((a, b) => a.score - b.score || a.artist.name.localeCompare(b.artist.name))
+                .slice(0, MAX_RESULTS)
+                .map((hit) => hit.artist);
 
-            const pageLimit = Math.min(
-                parseInt(limit as string) || COMPOSITES_PER_PAGE,
-                COMPOSITES_PER_PAGE
-            );
-             
-            console.log('pageLimit', pageLimit);
+            const songHits = songs
+                .map((song) => ({ song, score: rank(song.title, term) }))
+                .filter((hit) => hit.score >= 0)
+                // Best match first, then newest
+                .sort((a, b) => a.score - b.score || (a.song.uploadedAt < b.song.uploadedAt ? 1 : -1))
+                .slice(0, MAX_RESULTS)
+                .map((hit) => hit.song);
 
-            const artistsRef = db.collection('users').
-                where('handle', '>=', searchTerm).
-                where('handle', '<=', searchTerm + '\uf8ff').
-                limit(pageLimit);
-
-            const snapshot = await artistsRef.get();
-            console.log(snapshot);
-
-            const searchResponse = snapshot.docs.map(doc => doc.data());
-
-            response.status(200).send({
-                data: searchResponse,
-            });
-
+            response.status(200).send({ data: artistHits, songs: songHits });
         } catch (error) {
-            console.error("Error fetching artist clips:", error);
+            console.error("Error searching:", error);
             response.status(500).send("Internal server error");
         }
     });

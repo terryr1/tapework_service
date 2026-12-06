@@ -2,12 +2,13 @@
 
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
+import { Firestore } from "firebase-admin/firestore";
 
 /**
  * Firestore trigger that runs when a new composite is created.
  * Fans out the composite to all subscribers' feeds.
  */
-const onCompositeCreated = functions.firestore
+const onCompositeCreated  = (db: Firestore) => functions.firestore
     .document("composites/{compositeId}")
     .onCreate(async (snap, context) => {
         const composite = snap.data();
@@ -17,8 +18,7 @@ const onCompositeCreated = functions.firestore
         console.log(`New composite created: ${compositeId} by artist: ${artistId}`);
 
         // Get all subscribers from the artist's subscribers subcollection
-        const subscribersSnap = await admin.firestore()
-            .collection("users")
+        const subscribersSnap = await db.collection("users")
             .doc(artistId)
             .collection("subscribers")
             .get();
@@ -39,12 +39,12 @@ const onCompositeCreated = functions.firestore
 
         for (let i = 0; i < subscriberDocs.length; i += chunkSize) {
             const chunk = subscriberDocs.slice(i, i + chunkSize);
-            const batch = admin.firestore().batch();
+            const batch = db.batch();
 
             chunk.forEach(subscriberDoc => {
                 const subscriberId = subscriberDoc.id; // The user ID is the doc ID
 
-                const feedItemRef = admin.firestore()
+                const feedItemRef = db
                     .collection("users")
                     .doc(subscriberId)
                     .collection("feed")

@@ -50,9 +50,12 @@ const getUploadUrl = functions.https
       action: "write" as const,
       expires: Date.now() + 15 * 60 * 1000, // 15 minutes
       contentType: "application/octet-stream",
-      extensionHeaders: {
-        'x-goog-meta-clip-ids': clipIds
-      },
+      // Only clips carry clip ids. Signing this header for images (with no
+      // value) made the signature require a header the app never sends, so
+      // every profile photo upload was rejected by Storage.
+      ...(mediaType === "clip"
+        ? { extensionHeaders: { 'x-goog-meta-clip-ids': clipIds } }
+        : {}),
       conditions: [
         ['content-length-range', 0, 5 * 1024 * 1024] // min 0, max 5MB
       ],
