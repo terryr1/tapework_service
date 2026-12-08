@@ -5,6 +5,7 @@ import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import { clipsWithUrls } from "./clip-urls";
+import { isVisibleTo } from "./moderation";
 
 export type Composite = {
     clipIds: string[];
@@ -36,8 +37,9 @@ const getClipUrl = (db: Firestore) => gatewayOnly.https
             return;
         }
 
+        let uid: string;
         try {
-            await admin.auth().verifyIdToken(authHeader.split(" ")[1]);
+            uid = (await admin.auth().verifyIdToken(authHeader.split(" ")[1])).uid;
         } catch {
             response.status(401).send("Unauthorized");
             return;
@@ -51,7 +53,8 @@ const getClipUrl = (db: Firestore) => gatewayOnly.https
 
         try {
             const doc = await db.collection("composites").doc(clipId).get();
-            if (!doc.exists) {
+            // Hidden by moderation (except to its own artist) or removed: gone
+            if (!doc.exists || !isVisibleTo(doc.data(), uid)) {
                 response.status(404).send("Song not found");
                 return;
             }

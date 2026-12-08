@@ -18,6 +18,7 @@ import reportContent from "./report-content";
 import { getLikedClips, likeClip } from "./likes";
 import deleteComposite from "./delete-composite";
 import sendFeedback from "./send-feedback";
+import { checkReportedSong, onBanDecision, onModerationDecision } from "./moderation";
 
 initializeApp({
     projectId: "tapework-4d285"
@@ -41,6 +42,10 @@ exports.likeClip = likeClip(db);
 exports.getLikedClips = getLikedClips(db);
 exports.deleteComposite = deleteComposite(db);
 exports.sendFeedback = sendFeedback(db);
+// Reported songs: AI check, your decisions, and ban appeals
+exports.checkReportedSong = checkReportedSong;
+exports.onModerationDecision = onModerationDecision;
+exports.onBanDecision = onBanDecision;
 
 //clips composites
 

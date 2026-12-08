@@ -9,3 +9,14 @@ cdk.out
 
 # Firebase CLI's local deploy cache
 .firebase/
+
+# API keys and secrets: never in git (functions/.env holds GEMINI_API_KEY)
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.p8
+*.p12
+*service-account*.json

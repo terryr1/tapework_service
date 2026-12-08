@@ -5,6 +5,7 @@ import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import { blocksExplicit, isExplicit } from "./explicit";
+import { isVisibleTo } from "./moderation";
 
 const COMPOSITES_PER_PAGE = 10; // Adjust based on your needs
 
@@ -73,6 +74,9 @@ const getArtistClips = (db: Firestore) => gatewayOnly.https
             // always see all of your own)
             const hideExplicit = uid !== artistId && blocksExplicit(viewerDoc.data());
             const data = compositesSnapshot.docs
+                // Removed songs are gone; hidden ones (reported, banned)
+                // still show on the artist's own page
+                .filter(doc => isVisibleTo(doc.data(), uid))
                 .filter(doc => !(hideExplicit && isExplicit(doc.data())))
                 .map(doc => ({
                     compositeId: doc.id,

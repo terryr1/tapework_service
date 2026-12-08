@@ -4,6 +4,7 @@ import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
+import { recordInappropriateReport } from "./moderation";
 
 const REASONS = ["copyright", "inappropriate", "not_interested"];
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -89,6 +90,10 @@ const reportContent = (db: Firestore) => gatewayOnly.https
             batch.delete(db.collection("users").doc(uid).collection("feed").doc(compositeId));
 
             await batch.commit();
+            // Three different people: hidden and queued for checking
+            if (reason === "inappropriate") {
+                await recordInappropriateReport(db, compositeId, uid);
+            }
             response.status(200).send({ success: true });
         } catch (error) {
             console.error("Error reporting content:", error);

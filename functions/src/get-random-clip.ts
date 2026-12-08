@@ -7,6 +7,7 @@ import { Firestore } from "firebase-admin/firestore";
 import { clipsWithUrls } from "./clip-urls";
 import { Composite } from "./get-stream-url";
 import { blocksExplicit, isExplicit } from "./explicit";
+import { isVisible } from "./moderation";
 
 export type { ClipDetails } from "./clip-urls";
 
@@ -19,7 +20,8 @@ const MAX_SKIPPED_FILTERED = 20;
 /** A song with its layers' stream URLs, or null if it no longer exists */
 const songFor = async (db: Firestore, compositeId: string) => {
     const doc = await db.collection("composites").doc(compositeId).get();
-    if (!doc.exists) return null;
+    // Hidden (reported or banned) and removed songs are skipped like deleted ones
+    if (!doc.exists || !isVisible(doc.data())) return null;
     const compositeData = { ...(doc.data() as Composite), id: compositeId };
     const clipData = await clipsWithUrls(db, compositeData.clipIds);
     return { clipData, compositeData };

@@ -49,8 +49,14 @@ const getUploadUrl = gatewayOnly.https
     // Daily recording limit: refuse the upload link once it's reached, so
     // the app can say so before uploading. (generateClipMetadata enforces it
     // again when the recording is saved.)
+    const userDoc = await getFirestore("tapework").collection("users").doc(uid).get();
+    // Banned accounts can't upload (sign-in is disabled too; this covers a
+    // token issued just before the ban)
+    if (userDoc.get("banned") === true) {
+      response.status(403).send({ error: "banned", message: "This account is suspended." });
+      return;
+    }
     if (mediaType === "clip") {
-      const userDoc = await getFirestore("tapework").collection("users").doc(uid).get();
       if (recordingsToday(userDoc.data()) >= MAX_RECORDINGS_PER_DAY) {
         response.status(429).send({
           error: "daily_limit",

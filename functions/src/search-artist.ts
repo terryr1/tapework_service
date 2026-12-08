@@ -5,6 +5,7 @@ import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import { isExplicit, userBlocksExplicit } from "./explicit";
+import { isVisible } from "./moderation";
 
 const MAX_RESULTS = 10;
 // The artist and song lists are kept in memory this long per server, so
@@ -26,7 +27,7 @@ const searchable = async (db: Firestore) => {
     if (cache && Date.now() - cache.at < CACHE_MS) return cache;
     const [users, composites] = await Promise.all([
         db.collection("users").select("userId", "name", "handle").get(),
-        db.collection("composites").select("title", "artistId", "artistName", "uploadedAt", "reported", "explicit").get(),
+        db.collection("composites").select("title", "artistId", "artistName", "uploadedAt", "reported", "explicit", "hidden", "removed").get(),
     ]);
     const artists = users.docs
         .map((doc) => ({
@@ -36,7 +37,7 @@ const searchable = async (db: Firestore) => {
         }))
         .filter((artist) => artist.name || artist.handle);
     const songs = composites.docs
-        .filter((doc) => !doc.data().reported)
+        .filter((doc) => !doc.data().reported && isVisible(doc.data()))
         .map((doc) => ({
             compositeId: doc.id,
             title: (doc.data().title as string) || "",

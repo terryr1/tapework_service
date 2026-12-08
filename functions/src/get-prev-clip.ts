@@ -6,6 +6,7 @@ import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import { clipsWithUrls } from "./clip-urls";
 import { Composite } from "./get-stream-url";
+import { isVisibleTo } from "./moderation";
 
 export type { ClipDetails } from "./clip-urls";
 
@@ -66,7 +67,8 @@ const getPrevClip = (db: Firestore) => gatewayOnly.https
             });
 
             const composite = await compositePromise;
-            if (!composite.exists) {
+            // Gone, or hidden/removed by moderation: nothing to go back to
+            if (!composite.exists || !isVisibleTo(composite.data(), uid)) {
                 await writes;
                 response.status(200).send({});
                 return;
