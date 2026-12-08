@@ -32,6 +32,8 @@ export type ClipDetails = {
     reported: boolean;
     title: string;
     uploadedAt: string;
+    // This layer's volume in the song's mix, 0..1
+    volume: number;
     streamUrl: string;
 };
 
@@ -69,7 +71,12 @@ const streamUrlFor = async (doc: FirebaseFirestore.QueryDocumentSnapshot, now: n
  * expects). `clipIds` is the composite's clipIds (at most 30, Firestore's
  * limit for an 'in' query).
  */
-export const clipsWithUrls = async (db: Firestore, clipIds: string[]): Promise<ClipDetails[]> => {
+export const clipsWithUrls = async (
+    db: Firestore,
+    clipIds: string[],
+    // The song's mix: clipId -> volume 0..1 (missing = full volume)
+    volumes?: Record<string, number>,
+): Promise<ClipDetails[]> => {
     if (!clipIds?.length) return [];
 
     const snapshot = await db
@@ -93,6 +100,7 @@ export const clipsWithUrls = async (db: Firestore, clipIds: string[]): Promise<C
                 reported: data.reported,
                 title: data.title,
                 uploadedAt: data.uploadedAt,
+                volume: typeof volumes?.[doc.id] === "number" ? Math.min(Math.max(volumes[doc.id], 0), 1) : 1,
                 streamUrl: await streamUrlFor(doc, now),
             };
         })

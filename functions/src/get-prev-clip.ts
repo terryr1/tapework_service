@@ -74,7 +74,7 @@ const getPrevClip = (db: Firestore) => gatewayOnly.https
                 return;
             }
             const compositeData = { ...(composite.data() as Composite), id: compositeId };
-            const [clipData] = await Promise.all([clipsWithUrls(db, compositeData.clipIds), writes]);
+            const [clipData] = await Promise.all([clipsWithUrls(db, compositeData.clipIds, (compositeData as any).volumes), writes]);
 
             response.status(200).send({ clipData, compositeData });
         } catch (error) {

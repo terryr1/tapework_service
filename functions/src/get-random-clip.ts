@@ -23,7 +23,7 @@ const songFor = async (db: Firestore, compositeId: string) => {
     // Hidden (reported or banned) and removed songs are skipped like deleted ones
     if (!doc.exists || !isVisible(doc.data())) return null;
     const compositeData = { ...(doc.data() as Composite), id: compositeId };
-    const clipData = await clipsWithUrls(db, compositeData.clipIds);
+    const clipData = await clipsWithUrls(db, compositeData.clipIds, (compositeData as any).volumes);
     return { clipData, compositeData };
 };
 

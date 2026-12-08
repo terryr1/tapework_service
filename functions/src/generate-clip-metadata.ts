@@ -171,6 +171,21 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
 
     clipIds.push(clipId);
 
+    // The mix the creator set in the recorder. Only kept layers, 0..1;
+    // full-volume layers are left out (missing = full volume).
+    const volumes: Record<string, number> = {};
+    const toVolume = (s: string | undefined) => {
+        const v = Number(s);
+        return Number.isFinite(v) ? Math.min(Math.max(v, 0), 1) : 1;
+    };
+    for (const pair of (event.data.metadata?.['volumes'] ?? '').split(',').filter(Boolean)) {
+        const [id, value] = pair.split(':');
+        const v = toVolume(value);
+        if (clipIds.includes(id) && v < 1) volumes[id] = v;
+    }
+    const ownVolume = toVolume(event.data.metadata?.['own-volume']);
+    if (ownVolume < 1) volumes[clipId] = ownVolume;
+
     await db.collection("composites").doc().set({
         title: songName,
         artistId: userId,
@@ -183,6 +198,8 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         plays: 0,
         reported: false,
         explicit: songExplicit,
+        // The mix: clipId -> volume 0..1, for layers not at full volume
+        ...(Object.keys(volumes).length > 0 ? { volumes } : {}),
     })
 });
 

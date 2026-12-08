@@ -60,7 +60,7 @@ const getClipUrl = (db: Firestore) => gatewayOnly.https
             }
 
             const compositeData = { ...(doc.data() as Composite), id: doc.id };
-            const clipData = await clipsWithUrls(db, compositeData.clipIds);
+            const clipData = await clipsWithUrls(db, compositeData.clipIds, (compositeData as any).volumes);
 
             response.status(200).send({ clipData, compositeData });
         } catch (error) {

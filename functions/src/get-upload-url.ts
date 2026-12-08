@@ -10,6 +10,11 @@ import { Request, Response } from "express";
 
 const storage = new Storage();
 
+// "0.60", "1.00", "0"
+const VOLUME_FORMAT = /^(0(\.\d{1,3})?|1(\.0{1,3})?)$/;
+// "clipId:0.60,clipId:1.00" (empty when no layers are kept)
+const VOLUMES_FORMAT = /^([A-Za-z0-9]{1,40}:(0(\.\d{1,3})?|1(\.0{1,3})?)(,|$))*$/;
+
 const bucketName = "tapework-uploads";
 
 /**
@@ -86,6 +91,17 @@ const getUploadUrl = gatewayOnly.https
             'x-goog-meta-clip-ids': clipIds,
             ...(typeof request.body.explicit === "boolean"
               ? { 'x-goog-meta-explicit': request.body.explicit ? 'true' : 'false' }
+              : {}),
+            // The mix (newer app versions): "clipId:0.60,clipId:1.00" for the
+            // layers kept, and the new take's own volume. Signed only when
+            // sent, so older versions can still upload.
+            // (never an empty value: an empty header can be dropped in
+            // transit, which would break the signature)
+            ...(typeof request.body.volumes === "string" && request.body.volumes.length > 0 && VOLUMES_FORMAT.test(request.body.volumes)
+              ? { 'x-goog-meta-volumes': request.body.volumes }
+              : {}),
+            ...(typeof request.body.ownVolume === "string" && VOLUME_FORMAT.test(request.body.ownVolume)
+              ? { 'x-goog-meta-own-volume': request.body.ownVolume }
               : {}),
           },
         }
