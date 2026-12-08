@@ -7,6 +7,7 @@ import { parseStream } from "music-metadata";
 import { Firestore } from "firebase-admin/firestore";
 import { moderateImage } from "./moderate-image";
 import { anyLayerExplicit } from "./explicit";
+import { countRecording, DURATION_SLACK_SECONDS, MAX_RECORDING_SECONDS } from "./upload-limits";
 import { PENDING_PREFIX, processPendingProfileImage, RESIZED_FLAG, resizeProfileImage } from "./resize-profile-image";
 
 const storage = new Storage();
@@ -120,6 +121,20 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
     } catch (err) {
         console.error("Error reading audio metadata:", err);
         throw err;
+    }
+
+    // Limits: at most 60 seconds, and 10 saved recordings a day per person
+    // (see upload-limits.ts). Uploads over either are deleted.
+    const seconds = Number(audioDetails?.format?.duration ?? 0);
+    if (seconds > MAX_RECORDING_SECONDS + DURATION_SLACK_SECONDS) {
+        console.warn(`Recording too long (${seconds.toFixed(1)}s), deleting: ${filePath}`);
+        await bucket.file(filePath).delete({ ignoreNotFound: true });
+        return;
+    }
+    if (!(await countRecording(db, userId))) {
+        console.warn(`Daily recording limit reached for ${userId}, deleting: ${filePath}`);
+        await bucket.file(filePath).delete({ ignoreNotFound: true });
+        return;
     }
 
     const decodedFileName = decodeURIComponent(path.parse(fileName).name);

@@ -116,6 +116,8 @@ paths:
           description: Missing fileName
         401:
           description: Unauthorized (invalid or missing Firebase ID token)
+        429:
+          description: Daily recording limit reached (10 a day)
         500:
           description: Internal server error
       security:

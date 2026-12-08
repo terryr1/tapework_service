@@ -2,6 +2,8 @@
 
 import { gatewayOnly } from "./gateway-only";
 import { PENDING_PREFIX } from "./resize-profile-image";
+import { MAX_RECORDINGS_PER_DAY, recordingsToday } from "./upload-limits";
+import { getFirestore } from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import { Storage } from "@google-cloud/storage";
 import { Request, Response } from "express";
@@ -42,6 +44,21 @@ const getUploadUrl = gatewayOnly.https
     if (mediaType !== "clip" && mediaType !== "image") {
       response.status(400).send("Invalid mediaType");
       return;
+    }
+
+    // Daily recording limit: refuse the upload link once it's reached, so
+    // the app can say so before uploading. (generateClipMetadata enforces it
+    // again when the recording is saved.)
+    if (mediaType === "clip") {
+      const userDoc = await getFirestore("tapework").collection("users").doc(uid).get();
+      if (recordingsToday(userDoc.data()) >= MAX_RECORDINGS_PER_DAY) {
+        response.status(429).send({
+          error: "daily_limit",
+          message: `You can save up to ${MAX_RECORDINGS_PER_DAY} recordings a day. Try again tomorrow.`,
+          limit: MAX_RECORDINGS_PER_DAY,
+        });
+        return;
+      }
     }
 
     console.log('building url');
