@@ -2,7 +2,7 @@
 
 import { gatewayOnly } from "./gateway-only";
 import { PENDING_PREFIX } from "./resize-profile-image";
-import { MAX_RECORDINGS_PER_DAY, recordingsToday } from "./upload-limits";
+import { MAX_LAYERS, MAX_RECORDINGS_PER_DAY, recordingsToday } from "./upload-limits";
 import { getFirestore } from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import { Storage } from "@google-cloud/storage";
@@ -48,6 +48,12 @@ const getUploadUrl = gatewayOnly.https
 
     if (mediaType !== "clip" && mediaType !== "image") {
       response.status(400).send("Invalid mediaType");
+      return;
+    }
+
+    // Songs hold at most MAX_LAYERS layers, the new recording included
+    if (mediaType === "clip" && typeof clipIds === "string" && clipIds.split(",").filter(Boolean).length >= MAX_LAYERS) {
+      response.status(400).send({ error: "too_many_layers", message: `Songs can have up to ${MAX_LAYERS} layers.` });
       return;
     }
 

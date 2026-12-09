@@ -7,7 +7,7 @@ import { parseStream } from "music-metadata";
 import { Firestore } from "firebase-admin/firestore";
 import { moderateImage } from "./moderate-image";
 import { anyLayerExplicit } from "./explicit";
-import { countRecording, DURATION_SLACK_SECONDS, MAX_RECORDING_SECONDS } from "./upload-limits";
+import { countRecording, DURATION_SLACK_SECONDS, MAX_LAYERS, MAX_RECORDING_SECONDS } from "./upload-limits";
 import { PENDING_PREFIX, processPendingProfileImage, RESIZED_FLAG, resizeProfileImage } from "./resize-profile-image";
 
 const storage = new Storage();
@@ -128,6 +128,12 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
     const seconds = Number(audioDetails?.format?.duration ?? 0);
     if (seconds > MAX_RECORDING_SECONDS + DURATION_SLACK_SECONDS) {
         console.warn(`Recording too long (${seconds.toFixed(1)}s), deleting: ${filePath}`);
+        await bucket.file(filePath).delete({ ignoreNotFound: true });
+        return;
+    }
+    // Songs hold at most MAX_LAYERS layers, the new one included
+    if (clipIds.length >= MAX_LAYERS) {
+        console.warn(`Too many layers (${clipIds.length} + 1), deleting: ${filePath}`);
         await bucket.file(filePath).delete({ ignoreNotFound: true });
         return;
     }
