@@ -53,7 +53,7 @@ const getUploadUrl = gatewayOnly.https
 
     // Songs hold at most MAX_LAYERS layers, the new recording included
     if (mediaType === "clip" && typeof clipIds === "string" && clipIds.split(",").filter(Boolean).length >= MAX_LAYERS) {
-      response.status(400).send({ error: "too_many_layers", message: `Songs can have up to ${MAX_LAYERS} layers.` });
+      response.status(400).send({ error: "too_many_layers", message: `Tapes can have up to ${MAX_LAYERS} layers.` });
       return;
     }
 
