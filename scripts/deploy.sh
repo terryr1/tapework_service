@@ -8,6 +8,7 @@
 # Options:
 #   --skip-gateway   functions only (the gateway takes a few minutes, and
 #                    only needs updating when openapi/tapework-api.yaml changes)
+#   --gateway-only   just the gateway's routes
 #
 # Needs: firebase-tools (npx), gcloud, and being signed in to both with an
 # account (or the CI service account) that can deploy to the project.
@@ -15,14 +16,16 @@ set -euo pipefail
 
 ENV_NAME="${1:-}"
 SKIP_GATEWAY=0
+GATEWAY_ONLY=0
 for arg in "${@:2}"; do
   case "$arg" in
     --skip-gateway) SKIP_GATEWAY=1 ;;
+    --gateway-only) GATEWAY_ONLY=1 ;;
     *) echo "Unknown option $arg" >&2; exit 2 ;;
   esac
 done
 if [[ "$ENV_NAME" != "beta" && "$ENV_NAME" != "production" ]]; then
-  echo "Usage: scripts/deploy.sh beta|production [--skip-gateway]" >&2
+  echo "Usage: scripts/deploy.sh beta|production [--skip-gateway|--gateway-only]" >&2
   exit 2
 fi
 
@@ -42,11 +45,13 @@ read -r GATEWAY_SA GATEWAY < <(cd functions && npx --yes tsx -e "
   console.log(c.gatewayServiceAccount, c.gateway);
 ")
 
-(cd functions && npm ci --no-audit --no-fund && npm run build)
+if [[ "$GATEWAY_ONLY" == "0" ]]; then
+  (cd functions && npm ci --no-audit --no-fund && npm run build)
 
-npx --yes firebase-tools@latest deploy \
-  --only functions,firestore,hosting \
-  --project "$ENV_NAME" --force --non-interactive
+  npx --yes firebase-tools@latest deploy \
+    --only functions,firestore,hosting \
+    --project "$ENV_NAME" --force --non-interactive
+fi
 
 if [[ "$SKIP_GATEWAY" == "1" ]]; then
   echo "Skipped the gateway"
