@@ -19,6 +19,7 @@ import { getLikedClips, likeClip } from "./likes";
 import deleteComposite from "./delete-composite";
 import sendFeedback from "./send-feedback";
 import { checkReportedSong, onBanDecision, onModerationDecision } from "./moderation";
+import { analyzeRecording } from "./analyze-recording";
 
 initializeApp({
     projectId: "tapework-4d285"
@@ -44,6 +45,8 @@ exports.deleteComposite = deleteComposite(db);
 exports.sendFeedback = sendFeedback(db);
 // Reported songs: AI check, your decisions, and ban appeals
 exports.checkReportedSong = checkReportedSong;
+// Every new recording: explicit label, inappropriate audio check, music tags
+exports.analyzeRecording = analyzeRecording;
 exports.onModerationDecision = onModerationDecision;
 exports.onBanDecision = onBanDecision;
 

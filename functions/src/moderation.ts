@@ -187,7 +187,7 @@ const banUser = async (fs: Firestore, uid: string, strikes: number) => {
  * Removes a layer: its file goes to quarantine/, every song using it is
  * removed, and its artist gets a strike (a third strike bans them).
  */
-const removeLayer = async (fs: Firestore, clipId: string, reason: string) => {
+export const removeLayer = async (fs: Firestore, clipId: string, reason: string) => {
     const clipRef = fs.collection("clips").doc(clipId);
     const clip = await clipRef.get();
     if (!clip.exists || clip.get("removed") === true) return;
@@ -223,12 +223,55 @@ const removeLayer = async (fs: Firestore, clipId: string, reason: string) => {
     }
 };
 
-/** A song entering the queue: check every layer with Hive */
+/**
+ * Undoes removeLayer: the file comes back out of quarantine/, the layer and
+ * the tapes it removed are shown again, and its artist's strike is taken back.
+ * (A ban that strike caused stays until you reinstate it in bans/{uid}.)
+ */
+export const restoreLayer = async (fs: Firestore, clipId: string) => {
+    const clipRef = fs.collection("clips").doc(clipId);
+    const clip = await clipRef.get();
+    if (!clip.exists || clip.get("removed") !== true) return;
+    const path = clip.get("path") as string | undefined;
+    const reason = clip.get("removedReason");
+    if (path) {
+        const quarantined = storage.bucket(BUCKET).file(`quarantine/${path}`);
+        try {
+            await quarantined.copy(storage.bucket(BUCKET).file(path));
+            await quarantined.delete({ ignoreNotFound: true });
+        } catch (error) {
+            console.error("Could not restore", path, error);
+            return;
+        }
+    }
+    await clipRef.update({ removed: false, removedReason: FieldValue.delete(), removedAt: FieldValue.delete() });
+
+    const songs = await fs.collection("composites").where("clipIds", "array-contains", clipId).get();
+    const batch = fs.batch();
+    songs.docs
+        .filter((d) => d.get("removed") === true && d.get("removedReason") === reason)
+        .forEach((d) => batch.update(d.ref, { removed: false, hidden: false, removedReason: FieldValue.delete() }));
+    await batch.commit();
+
+    const artistId = clip.get("artistId") as string | undefined;
+    if (artistId) {
+        await fs.runTransaction(async (tx) => {
+            const userRef = fs.collection("users").doc(artistId);
+            const user = await tx.get(userRef);
+            tx.set(userRef, { strikes: Math.max(Number(user.get("strikes") ?? 0) - 1, 0) }, { merge: true });
+        });
+    }
+};
+
+/** A song entering the queue: check every layer with Gemini */
 export const checkReportedSong = onDocumentCreated(
     { document: "moderationQueue/{songId}", database: DATABASE, timeoutSeconds: 300, memory: "512MiB" },
     async (event) => {
         const fs = db();
         const songId = event.params.songId;
+        // Removed when it was uploaded (analyze-recording.ts): already
+        // checked, it just waits for your review
+        if (event.data?.get("source") === "upload") return;
         const queueRef = fs.collection("moderationQueue").doc(songId);
         const song = await fs.collection("composites").doc(songId).get();
         if (!song.exists) {
@@ -274,7 +317,12 @@ export const onModerationDecision = onDocumentUpdated(
         const songRef = fs.collection("composites").doc(songId);
         const queueRef = fs.collection("moderationQueue").doc(songId);
 
-        if (after.status === "restore") {
+        if (after.status === "restore" && after.source === "upload") {
+            // Removed by the upload check, and you disagree: put the layer
+            // and its tapes back, and take the strike away
+            for (const id of (after.removedClipIds ?? []) as string[]) await restoreLayer(fs, id);
+            await queueRef.update({ status: "restored", decidedBy: "you", decidedAt: FieldValue.serverTimestamp() });
+        } else if (after.status === "restore") {
             const song = await songRef.get();
             if (song.exists && song.get("removed") !== true) {
                 // Reporters stay recorded, so the same people can't hide it again
