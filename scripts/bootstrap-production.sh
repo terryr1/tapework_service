@@ -76,10 +76,13 @@ fi
 if gcloud storage buckets get-iam-policy gs://tapework-uploads --format json | grep -q allUsers; then
   gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member allUsers --role roles/storage.objectViewer >/dev/null
 fi
+# (Beta has none; gcloud prints "null" for that)
 CORS="$(mktemp).json"
 gcloud storage buckets describe gs://tapework-uploads --format 'json(cors_config)' \
-  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s).cors_config;console.log(JSON.stringify(c||[]))})' > "$CORS"
-[[ "$(cat "$CORS")" != "[]" ]] && gcloud storage buckets update "gs://$BUCKET" --cors-file "$CORS"
+  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=(JSON.parse(s||"null")||{}).cors_config;console.log(JSON.stringify(c||[]))})' > "$CORS"
+if [[ "$(cat "$CORS")" != "[]" ]]; then
+  gcloud storage buckets update "gs://$BUCKET" --cors-file "$CORS"
+fi
 rm -f "$CORS"
 
 step "Firebase apps (iOS com.tapework, and web for sign-in)"
