@@ -30,7 +30,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 # The project behind the alias (.firebaserc)
-PROJECT_ID="$(node -e "console.log(require('./.firebaserc').projects['$ENV_NAME'])")"
+PROJECT_ID="$(node -e "console.log(JSON.parse(require('fs').readFileSync('.firebaserc', 'utf8')).projects['$ENV_NAME'])")"
 echo "Deploying $ENV_NAME ($PROJECT_ID)"
 
 # Same values the functions use (functions/src/env.ts)
