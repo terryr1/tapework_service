@@ -80,10 +80,15 @@ gcloud api-gateway gateways update "$GATEWAY" \
   --api "$API" --api-config "$CONFIG" \
   --location us-central1 --project "$PROJECT_ID"
 
+# Only this script's own configs (cfg-<date>-<time>, so sorting by name is by
+# age), keeping the newest 5; configs made by hand are never touched. The
+# API doesn't support sorting, so it's done here. A failed cleanup doesn't
+# fail the deploy: the new config is already live.
 for old in $(gcloud api-gateway api-configs list --api "$API" --project "$PROJECT_ID" \
-    --sort-by ~createTime --format 'value(name.basename())' | tail -n +6); do
+    --format 'value(name.basename())' | grep '^cfg-' | sort -r | tail -n +6); do
+  [[ "$old" == "$CONFIG" ]] && continue
   gcloud api-gateway api-configs delete "$old" --api "$API" --project "$PROJECT_ID" --quiet || true
-done
+done || true
 
 rm -f "$SPEC"
 echo "Deployed $ENV_NAME"
