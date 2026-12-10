@@ -57,12 +57,17 @@ fi
 SPEC="$(mktemp -t tapework-api).yaml"
 sed "s/{{PROJECT_ID}}/$PROJECT_ID/g" functions/openapi/tapework-api.yaml > "$SPEC"
 
-API=tapework-api
 GATEWAY="$(gcloud api-gateway gateways list --project "$PROJECT_ID" --location us-central1 --format 'value(name.basename())' | head -1)"
 if [[ -z "$GATEWAY" ]]; then
   echo "No API gateway in $PROJECT_ID yet: run scripts/bootstrap-production.sh first" >&2
   exit 1
 fi
+# The API the gateway serves (a gateway can only switch configs within its
+# own API). Beta's is called get-upload-url, from when it had one route;
+# production's is tapework-api.
+API="$(gcloud api-gateway gateways describe "$GATEWAY" --location us-central1 --project "$PROJECT_ID" \
+  --format 'value(apiConfig)' | sed -E 's#.*/apis/([^/]+)/configs/.*#\1#')"
+echo "Gateway $GATEWAY serves API $API"
 
 # Configs can't be edited, so each deploy makes a new one, then points the
 # gateway at it. Old ones are cleaned up, keeping the last few to roll back to.
