@@ -34,12 +34,12 @@ PROJECT_ID="$(node -e "console.log(JSON.parse(require('fs').readFileSync('.fireb
 echo "Deploying $ENV_NAME ($PROJECT_ID)"
 
 # Same values the functions use (functions/src/env.ts)
-read -r GATEWAY_SA < <(cd functions && npx --yes tsx -e "
+read -r GATEWAY_SA GATEWAY < <(cd functions && npx --yes tsx -e "
   const { PROJECTS } = require('./src/env.ts');
   const c = PROJECTS['$PROJECT_ID'];
   if (!c) { console.error('No config for $PROJECT_ID in functions/src/env.ts'); process.exit(1); }
   if (c.gatewayServiceAccount.startsWith('PROJECT_NUMBER')) { console.error('Fill in gatewayServiceAccount for $PROJECT_ID in functions/src/env.ts'); process.exit(1); }
-  console.log(c.gatewayServiceAccount);
+  console.log(c.gatewayServiceAccount, c.gateway);
 ")
 
 (cd functions && npm ci --no-audit --no-fund && npm run build)
@@ -57,9 +57,9 @@ fi
 SPEC="$(mktemp -t tapework-api).yaml"
 sed "s/{{PROJECT_ID}}/$PROJECT_ID/g" functions/openapi/tapework-api.yaml > "$SPEC"
 
-GATEWAY="$(gcloud api-gateway gateways list --project "$PROJECT_ID" --location us-central1 --format 'value(name.basename())' | head -1)"
-if [[ -z "$GATEWAY" ]]; then
-  echo "No API gateway in $PROJECT_ID yet: run scripts/bootstrap-production.sh first" >&2
+# The gateway the app talks to, named in functions/src/env.ts
+if ! gcloud api-gateway gateways describe "$GATEWAY" --location us-central1 --project "$PROJECT_ID" >/dev/null 2>&1; then
+  echo "No gateway $GATEWAY in $PROJECT_ID: run scripts/bootstrap-production.sh first" >&2
   exit 1
 fi
 # The API the gateway serves (a gateway can only switch configs within its

@@ -20,6 +20,8 @@ type ProjectConfig = {
     database: string;
     // The service account the project's API gateway calls functions as
     gatewayServiceAccount: string;
+    // The gateway the app talks to (a project can have others)
+    gateway: string;
 };
 
 export const PROJECTS: Record<string, ProjectConfig> = {
@@ -28,6 +30,8 @@ export const PROJECTS: Record<string, ProjectConfig> = {
         bucket: "tapework-uploads",
         database: "tapework",
         gatewayServiceAccount: "531944033263-compute@developer.gserviceaccount.com",
+        // tapework-6sddqqy7.uc.gateway.dev
+        gateway: "tapework",
     },
     // Filled in by scripts/bootstrap-production.sh when the project is made
     "tapework-prod": {
@@ -35,6 +39,7 @@ export const PROJECTS: Record<string, ProjectConfig> = {
         bucket: "tapework-prod-uploads",
         database: "tapework",
         gatewayServiceAccount: "PROJECT_NUMBER-compute@developer.gserviceaccount.com",
+        gateway: "tapework-gateway",
     },
 };
 
