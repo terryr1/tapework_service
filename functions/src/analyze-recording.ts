@@ -4,6 +4,7 @@ import { Storage } from "@google-cloud/storage";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { removeLayer } from "./moderation";
+import { GEMINI_API_KEY, secretValue } from "./secrets";
 
 /**
  * Every new recording is listened to once, by Gemini, when its tape is
@@ -22,8 +23,8 @@ import { removeLayer } from "./moderation";
  *    instruments, vocals, language, energy and tempo, saved on the clip as
  *    `analysis` (full answer) and `tags` (flat list, for queries).
  *
- * Needs GEMINI_API_KEY in functions/.env (gitignored). Without it every
- * recording is saved with analysis.status "skipped" and nothing else happens.
+ * Needs the GEMINI_API_KEY secret (Secret Manager, see secrets.ts). Without
+ * it every recording is saved with analysis.status "skipped".
  * Cost: a 60 s take is about 2,000 audio tokens, roughly $0.002 on Gemini Flash.
  */
 
@@ -143,7 +144,7 @@ const tagsOf = (a: Analysis) => [
 ];
 
 export const analyzeRecording = onDocumentCreated(
-    { document: "composites/{songId}", database: DATABASE, timeoutSeconds: 300, memory: "512MiB", retry: false },
+    { document: "composites/{songId}", database: DATABASE, timeoutSeconds: 300, memory: "512MiB", retry: false, secrets: [GEMINI_API_KEY] },
     async (event) => {
         const fs = getFirestore(DATABASE);
         const songId = event.params.songId;
@@ -155,7 +156,7 @@ export const analyzeRecording = onDocumentCreated(
         // Already listened to (a tape can only add one new layer, but be safe)
         if (!clip.exists || clip.get("analysis")) return;
 
-        const apiKey = process.env.GEMINI_API_KEY || "";
+        const apiKey = secretValue(GEMINI_API_KEY);
         if (!apiKey) {
             await clipRef.update({ analysis: { status: "skipped", note: "GEMINI_API_KEY not set", at: Date.now() } });
             return;

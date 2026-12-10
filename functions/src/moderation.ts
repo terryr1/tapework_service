@@ -4,6 +4,7 @@ import * as admin from "firebase-admin";
 import { Storage } from "@google-cloud/storage";
 import { FieldValue, Firestore, getFirestore } from "firebase-admin/firestore";
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
+import { GEMINI_API_KEY, secretValue } from "./secrets";
 
 /**
  * Moderation of reported songs, and bans.
@@ -39,13 +40,11 @@ export const REPORTS_TO_HIDE = 3;
 export const STRIKES_TO_BAN = 3;
 // What the AI check looks for
 const FLAG_CATEGORIES = ["sexual", "violence", "hate", "child_exploitation"];
-// Gemini Developer API. Until GEMINI_API_KEY is set, the AI step is skipped
-// and every queued song waits for your review (still hidden).
-// To turn it on: put GEMINI_API_KEY=<key> in functions/.env (kept out of
-// git) and redeploy. Before launch, move it to Secret Manager
-// (defineSecret) instead.
+// Gemini Developer API, with the GEMINI_API_KEY secret (Secret Manager, see
+// secrets.ts). Until it's set, the AI step is skipped and every queued
+// song waits for your review (still hidden).
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-flash-latest";
-const geminiKey = () => process.env.GEMINI_API_KEY || "";
+const geminiKey = () => secretValue(GEMINI_API_KEY);
 
 const storage = new Storage();
 const db = () => getFirestore(DATABASE);
@@ -265,7 +264,7 @@ export const restoreLayer = async (fs: Firestore, clipId: string) => {
 
 /** A song entering the queue: check every layer with Gemini */
 export const checkReportedSong = onDocumentCreated(
-    { document: "moderationQueue/{songId}", database: DATABASE, timeoutSeconds: 300, memory: "512MiB" },
+    { document: "moderationQueue/{songId}", database: DATABASE, timeoutSeconds: 300, memory: "512MiB", secrets: [GEMINI_API_KEY] },
     async (event) => {
         const fs = db();
         const songId = event.params.songId;
