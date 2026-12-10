@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "tapework-4d285"
+    "default": "tapework-4d285",
+    "beta": "tapework-4d285",
+    "production": "tapework-prod"
   }
 }

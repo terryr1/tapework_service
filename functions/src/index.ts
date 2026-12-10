@@ -20,11 +20,11 @@ import deleteComposite from "./delete-composite";
 import sendFeedback from "./send-feedback";
 import { checkReportedSong, onBanDecision, onModerationDecision } from "./moderation";
 import { analyzeRecording } from "./analyze-recording";
+import { DATABASE, PROJECT_ID } from "./env";
+import { blockArtist, deleteAccount } from "./account";
 
-initializeApp({
-    projectId: "tapework-4d285"
-  });
-const db = getFirestore("tapework");
+initializeApp({ projectId: PROJECT_ID });
+const db = getFirestore(DATABASE);
 
 exports.getUploadUrl = getUploadUrl;
 exports.generateClipMetadata = generateClipMetadata(db);
@@ -36,7 +36,8 @@ exports.getArtistClips = getArtistClips(db);
 exports.getClipUrl = getClipUrl(db);
 exports.searchArtists = searchArtists(db);
 exports.newSubscription = newSubscription(db);
-exports.onCompositeCreated = onCompositeCreated(db);
+// v2 (was v1 on the wrong database; a v1 function can't become v2 under one name)
+exports.onTapeCreated = onCompositeCreated(db);
 exports.getPrevClip = getPrevClip(db);
 exports.reportContent = reportContent(db);
 exports.likeClip = likeClip(db);
@@ -47,6 +48,9 @@ exports.sendFeedback = sendFeedback(db);
 exports.checkReportedSong = checkReportedSong;
 // Every new recording: explicit label, inappropriate audio check, music tags
 exports.analyzeRecording = analyzeRecording;
+// Apple requires both: delete your account, and block people
+exports.blockArtist = blockArtist(db);
+exports.deleteAccount = deleteAccount(db);
 exports.onModerationDecision = onModerationDecision;
 exports.onBanDecision = onBanDecision;
 

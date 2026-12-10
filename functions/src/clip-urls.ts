@@ -5,7 +5,7 @@ import { Storage } from "@google-cloud/storage";
 import { Firestore } from "firebase-admin/firestore";
 
 const storage = new Storage();
-const bucketName = "tapework-uploads";
+import { BUCKET as bucketName } from "./env";
 
 // Signing a URL is a round trip to Google's signing service (~100-300ms),
 // and every song request used to sign one per layer. Signed URLs are now

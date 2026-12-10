@@ -1,0 +1,52 @@
+/* eslint-disable */
+
+/**
+ * Which environment these functions are running in, from the Firebase
+ * project they're deployed to. Same code in both; only these names differ.
+ *
+ *   beta        tapework-4d285   TestFlight, and every change first
+ *   production  (see PROJECTS)   the App Store app, promoted by hand
+ *
+ * Deploy to one with --project beta or --project production (the aliases in
+ * ../.firebaserc). Secrets (GEMINI_API_KEY) are set separately in each
+ * project's Secret Manager.
+ */
+
+type ProjectConfig = {
+    env: "beta" | "production";
+    // Where recordings and profile photos are stored
+    bucket: string;
+    // The Firestore database name
+    database: string;
+    // The service account the project's API gateway calls functions as
+    gatewayServiceAccount: string;
+};
+
+export const PROJECTS: Record<string, ProjectConfig> = {
+    "tapework-4d285": {
+        env: "beta",
+        bucket: "tapework-uploads",
+        database: "tapework",
+        gatewayServiceAccount: "531944033263-compute@developer.gserviceaccount.com",
+    },
+    // Filled in by scripts/bootstrap-production.sh when the project is made
+    "tapework-prod": {
+        env: "production",
+        bucket: "tapework-prod-uploads",
+        database: "tapework",
+        gatewayServiceAccount: "PROJECT_NUMBER-compute@developer.gserviceaccount.com",
+    },
+};
+
+// Set by Firebase both when deploying and when running
+export const PROJECT_ID = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "tapework-4d285";
+
+const config = PROJECTS[PROJECT_ID];
+if (!config) {
+    throw new Error(`No config for Firebase project ${PROJECT_ID}: add it to PROJECTS in env.ts`);
+}
+
+export const ENV = config.env;
+export const BUCKET = config.bucket;
+export const DATABASE = config.database;
+export const GATEWAY_SERVICE_ACCOUNT = config.gatewayServiceAccount;

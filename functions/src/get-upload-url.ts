@@ -15,7 +15,7 @@ const VOLUME_FORMAT = /^(0(\.\d{1,3})?|1(\.0{1,3})?)$/;
 // "clipId:0.60,clipId:1.00" (empty when no layers are kept)
 const VOLUMES_FORMAT = /^([A-Za-z0-9]{1,40}:(0(\.\d{1,3})?|1(\.0{1,3})?)(,|$))*$/;
 
-const bucketName = "tapework-uploads";
+import { BUCKET as bucketName, DATABASE } from "./env";
 
 /**
  * Cloud Function to generate a signed URL for uploading files to GCS.
@@ -60,7 +60,7 @@ const getUploadUrl = gatewayOnly.https
     // Daily recording limit: refuse the upload link once it's reached, so
     // the app can say so before uploading. (generateClipMetadata enforces it
     // again when the recording is saved.)
-    const userDoc = await getFirestore("tapework").collection("users").doc(uid).get();
+    const userDoc = await getFirestore(DATABASE).collection("users").doc(uid).get();
     // Banned accounts can't upload (sign-in is disabled too; this covers a
     // token issued just before the ban)
     if (userDoc.get("banned") === true) {

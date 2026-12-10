@@ -11,7 +11,7 @@ import { countRecording, DURATION_SLACK_SECONDS, MAX_LAYERS, MAX_RECORDING_SECON
 import { PENDING_PREFIX, processPendingProfileImage, RESIZED_FLAG, resizeProfileImage } from "./resize-profile-image";
 
 const storage = new Storage();
-const bucket = "tapework-uploads";
+import { BUCKET as bucket } from "./env";
 
 /**
  * Cloud Function to generate a signed URL for uploading files to GCS.
@@ -162,6 +162,10 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
 
     // The song is explicit if this layer is, or any layer it was recorded over
     const songExplicit = markedExplicit || await anyLayerExplicit(db, clipIds);
+    // Everyone with a layer in it, so people who blocked any of them don't
+    // get the tape (see blocking.ts)
+    const layerDocs = clipIds.length > 0 ? await db.getAll(...clipIds.map((id) => db.collection("clips").doc(id))) : [];
+    const layerArtistIds = [...new Set([userId, ...layerDocs.map((d) => d.get("artistId")).filter((a): a is string => typeof a === "string")])];
 
     // we need to make this a composite, how?
     await clipRef.set({
@@ -204,6 +208,7 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         plays: 0,
         reported: false,
         explicit: songExplicit,
+        layerArtistIds,
         // The mix: clipId -> volume 0..1, for layers not at full volume
         ...(Object.keys(volumes).length > 0 ? { volumes } : {}),
     })

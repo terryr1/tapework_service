@@ -1,0 +1,57 @@
+# Production, by hand: deploys exactly what beta is running (the "beta"
+# tag), after you've tried it. Run it from the repo's Actions tab:
+# Promote to production > Run workflow.
+name: Promote to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "production" to deploy what beta runs to production'
+        required: true
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: write # moves the "production" tag
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm == 'production' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: beta
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_PRODUCTION }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Did the API routes change since the last promotion?
+        id: routes
+        run: |
+          if git rev-parse -q --verify refs/tags/production >/dev/null \
+             && git diff --quiet production HEAD -- functions/openapi/; then
+            echo "skip=--skip-gateway" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy
+        run: scripts/deploy.sh production ${{ steps.routes.outputs.skip }}
+
+      - name: Tag what production runs
+        run: |
+          git tag -f production
+          git push -f origin refs/tags/production

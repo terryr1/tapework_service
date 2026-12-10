@@ -28,8 +28,7 @@ import { GEMINI_API_KEY, secretValue } from "./secrets";
  * Cost: a 60 s take is about 2,000 audio tokens, roughly $0.002 on Gemini Flash.
  */
 
-const DATABASE = "tapework";
-const BUCKET = "tapework-uploads";
+import { BUCKET, DATABASE } from "./env";
 const GEMINI_MODEL = process.env.GEMINI_ANALYSIS_MODEL || process.env.GEMINI_MODEL || "gemini-flash-latest";
 // Bump when the prompt or tags change, so old analyses can be found and redone
 export const ANALYSIS_VERSION = 1;

@@ -1,19 +1,25 @@
 /* eslint-disable */
 
-import * as functions from "firebase-functions/v1";
+import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
 import { Firestore } from "firebase-admin/firestore";
+import { DATABASE } from "./env";
 
 /**
  * Firestore trigger that runs when a new composite is created.
  * Fans out the composite to all subscribers' feeds.
+ *
+ * (It used to watch the project's "(default)" database, which doesn't
+ * exist: the app's data is in "tapework". So until now new tapes never
+ * reached followers' feeds.)
  */
-const onCompositeCreated  = (db: Firestore) => functions.firestore
-    .document("composites/{compositeId}")
-    .onCreate(async (snap, context) => {
-        const composite = snap.data();
+const onCompositeCreated = (db: Firestore) => onDocumentCreated(
+    { document: "composites/{compositeId}", database: DATABASE },
+    async (event) => {
+        const composite = event.data?.data();
+        if (!composite) return;
         const artistId = composite.artistId;
-        const compositeId = context.params.compositeId;
+        const compositeId = event.params.compositeId;
 
         console.log(`New composite created: ${compositeId} by artist: ${artistId}`);
 

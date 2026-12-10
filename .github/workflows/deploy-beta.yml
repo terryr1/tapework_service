@@ -1,0 +1,54 @@
+# Every change to main goes to beta first. Production is only ever updated
+# by "Promote to production" (promote-production.yml), by hand.
+name: Deploy to beta
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits for the one running
+concurrency:
+  group: deploy-beta
+  cancel-in-progress: false
+
+permissions:
+  contents: write # moves the "beta" tag to what was deployed
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_BETA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      # The gateway only needs a new config when its routes changed
+      - name: Did the API routes change?
+        id: routes
+        run: |
+          if git rev-parse -q --verify refs/tags/beta >/dev/null \
+             && git diff --quiet beta HEAD -- functions/openapi/; then
+            echo "skip=--skip-gateway" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy
+        run: scripts/deploy.sh beta ${{ steps.routes.outputs.skip }}
+
+      # Marks what beta runs, so promotion deploys exactly that
+      - name: Tag what beta runs
+        run: |
+          git tag -f beta
+          git push -f origin refs/tags/beta

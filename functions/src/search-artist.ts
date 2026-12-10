@@ -5,6 +5,7 @@ import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import { isExplicit, userBlocksExplicit } from "./explicit";
+import { userBlockedSet } from "./blocking";
 import { isVisible } from "./moderation";
 
 const MAX_RESULTS = 10;
@@ -89,15 +90,17 @@ const searchArtists = (db: Firestore) => gatewayOnly.https
         }
 
         try {
-            const [{ artists, songs: allSongs }, hideExplicit] = await Promise.all([
+            const [{ artists: allArtists, songs: allSongs }, hideExplicit, blocked] = await Promise.all([
                 searchable(db),
                 userBlocksExplicit(db, uid),
+                userBlockedSet(db, uid),
             ]);
             // Explicit songs are left out for listeners who block them (but
-            // never their own)
-            const songs = hideExplicit
-                ? allSongs.filter((song) => !song.explicit || song.artistId === uid)
-                : allSongs;
+            // never their own), and people you blocked don't come up at all
+            const songs = allSongs
+                .filter((song) => !hideExplicit || !song.explicit || song.artistId === uid)
+                .filter((song) => !blocked.has(song.artistId));
+            const artists = allArtists.filter((artist) => !blocked.has(artist.userId));
 
             const artistHits = artists
                 .map((artist) => {

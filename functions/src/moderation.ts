@@ -34,8 +34,7 @@ import { GEMINI_API_KEY, secretValue } from "./secrets";
  * report ever needs to go to the authorities.
  */
 
-const DATABASE = "tapework";
-const BUCKET = "tapework-uploads";
+import { BUCKET, DATABASE } from "./env";
 export const REPORTS_TO_HIDE = 3;
 export const STRIKES_TO_BAN = 3;
 // What the AI check looks for

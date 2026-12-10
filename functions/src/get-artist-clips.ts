@@ -6,6 +6,7 @@ import { Firestore } from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import { blocksExplicit, isExplicit } from "./explicit";
 import { isVisibleTo } from "./moderation";
+import { blockedSet, involvesBlocked } from "./blocking";
 
 const COMPOSITES_PER_PAGE = 10; // Adjust based on your needs
 
@@ -73,11 +74,15 @@ const getArtistClips = (db: Firestore) => gatewayOnly.https
             // Explicit songs are left out for listeners who block them (you
             // always see all of your own)
             const hideExplicit = uid !== artistId && blocksExplicit(viewerDoc.data());
+            // Someone you blocked: their page is empty for you
+            const blocked = blockedSet(viewerDoc.data());
+            const isBlocked = uid !== artistId && blocked.has(artistId);
             const data = compositesSnapshot.docs
                 // Removed songs are gone; hidden ones (reported, banned)
                 // still show on the artist's own page
                 .filter(doc => isVisibleTo(doc.data(), uid))
                 .filter(doc => !(hideExplicit && isExplicit(doc.data())))
+                .filter(doc => !isBlocked && (uid === artistId || !involvesBlocked(doc.data(), blocked)))
                 .map(doc => ({
                     compositeId: doc.id,
                     compositeData: doc.data(),
@@ -90,6 +95,7 @@ const getArtistClips = (db: Firestore) => gatewayOnly.https
                 hasMore: compositesSnapshot.docs.length === pageLimit,
                 followerCount: followers.data().count,
                 isFollowing: mine.exists,
+                isBlocked,
                 // When the artist's photo last changed, so the app can show
                 // a new one at once instead of its cached copy
                 artistImageUpdatedAt: artistDoc.get("imageUpdatedAt") ?? null,

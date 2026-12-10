@@ -102,7 +102,7 @@ paths:
                 enum: [clip, image]
                 description: "Must be either 'clip' or 'image'"
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/getUploadUrl
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/getUploadUrl
         protocol: h2
       responses:
         200:
@@ -130,7 +130,7 @@ paths:
       produces:
         - application/json
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/getRandomClipUrl
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/getRandomClipUrl
         protocol: h2
       responses:
         200:
@@ -158,7 +158,7 @@ paths:
       produces:
         - application/json
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/getUser
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/getUser
         protocol: h2
       responses:
         200:
@@ -201,7 +201,7 @@ paths:
               blockExplicit:
                 type: boolean
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/updateUser
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/updateUser
         protocol: h2
       responses:
         200:
@@ -227,7 +227,7 @@ paths:
           required: true
           type: string
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/getClipUrl
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/getClipUrl
         protocol: h2
       responses:
         200:
@@ -260,7 +260,7 @@ paths:
           required: true
           type: string
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/getArtistClips
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/getArtistClips
         protocol: h2
       responses:
         200:
@@ -299,7 +299,7 @@ paths:
           required: true
           type: string
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/searchArtists
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/searchArtists
         protocol: h2
       responses:
         200:
@@ -346,7 +346,7 @@ paths:
               unfollow:
                 type: boolean
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/newSubscription
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/newSubscription
         protocol: h2
       responses:
         200:
@@ -367,7 +367,7 @@ paths:
       produces:
         - application/json
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/getPrevClip
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/getPrevClip
         protocol: h2
       responses:
         200:
@@ -415,7 +415,7 @@ paths:
                 type: object
                 description: Required for copyright (claimantName, claimantEmail, originalWork, ownerOrAgent, goodFaith, accurate)
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/reportContent
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/reportContent
         protocol: h2
       responses:
         200:
@@ -451,7 +451,7 @@ paths:
               liked:
                 type: boolean
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/likeClip
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/likeClip
         protocol: h2
       responses:
         200:
@@ -486,7 +486,7 @@ paths:
               compositeId:
                 type: string
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/deleteComposite
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/deleteComposite
         protocol: h2
       responses:
         200:
@@ -527,7 +527,7 @@ paths:
               platform:
                 type: string
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/sendFeedback
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/sendFeedback
         protocol: h2
       responses:
         200:
@@ -547,11 +547,80 @@ paths:
       produces:
         - application/json
       x-google-backend:
-        address: https://us-central1-tapework-4d285.cloudfunctions.net/getLikedClips
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/getLikedClips
         protocol: h2
       responses:
         200:
           description: Liked songs
+        401:
+          description: Unauthorized
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /block-artist:
+    post:
+      summary: Block or unblock someone (blocking also unfollows them)
+      operationId: block-artist
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: query
+          name: artistId
+          type: string
+          required: true
+        - in: body
+          name: body
+          required: false
+          schema:
+            type: object
+            properties:
+              unblock:
+                type: boolean
+      x-google-backend:
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/blockArtist
+        protocol: h2
+      responses:
+        200:
+          description: Updated
+        400:
+          description: Missing artistId
+        401:
+          description: Unauthorized
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /delete-account:
+    post:
+      summary: Delete the signed-in user's account and everything they made
+      operationId: delete-account
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - confirm
+            properties:
+              confirm:
+                type: string
+      x-google-backend:
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/deleteAccount
+        protocol: h2
+        deadline: 300.0
+      responses:
+        200:
+          description: Deleted
+        400:
+          description: Not confirmed
         401:
           description: Unauthorized
         500:
@@ -564,6 +633,6 @@ securityDefinitions:
     authorizationUrl: ""
     flow: "implicit"
     type: "oauth2"
-    x-google-issuer: "https://securetoken.google.com/tapework-4d285"
+    x-google-issuer: "https://securetoken.google.com/{{PROJECT_ID}}"
     x-google-jwks_uri: "https://www.googleapis.com/service_accounts/v1/metadata/x509/securetoken@system.gserviceaccount.com"
-    x-google-audiences: "tapework-4d285"
+    x-google-audiences: "{{PROJECT_ID}}"

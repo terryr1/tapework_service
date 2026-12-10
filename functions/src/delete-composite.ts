@@ -7,7 +7,7 @@ import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 
 const storage = new Storage();
-const bucketName = "tapework-uploads";
+import { BUCKET as bucketName } from "./env";
 
 /**
  * Deletes one of the signed-in user's tapes (a composite).

@@ -7,6 +7,7 @@ import { Firestore } from "firebase-admin/firestore";
 import { clipsWithUrls } from "./clip-urls";
 import { Composite } from "./get-stream-url";
 import { blocksExplicit, isExplicit } from "./explicit";
+import { blockedSet, involvesBlocked } from "./blocking";
 import { isVisible } from "./moderation";
 
 export type { ClipDetails } from "./clip-urls";
@@ -109,10 +110,12 @@ const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
             // Skip songs deleted since they were added to the feed, and
             // explicit songs for listeners who block them (taken out of
             // their feed, so they're skipped only once)
+            // ...and tapes by (or with a layer by) someone they blocked
             const blockExplicit = blocksExplicit(userData);
+            const blocked = blockedSet(userData);
             const usable = (s: Awaited<ReturnType<typeof songFor>>) =>
-                !!s && !(blockExplicit && isExplicit(s.compositeData));
-            const maxSkipped = blockExplicit ? MAX_SKIPPED_FILTERED : MAX_SKIPPED;
+                !!s && !(blockExplicit && isExplicit(s.compositeData)) && !involvesBlocked(s.compositeData, blocked);
+            const maxSkipped = blockExplicit || blocked.size > 0 ? MAX_SKIPPED_FILTERED : MAX_SKIPPED;
             let feedItem = top.docs[0];
             let song = await songFor(db, feedItem.id);
             for (let skipped = 0; !usable(song) && skipped < maxSkipped; skipped++) {
