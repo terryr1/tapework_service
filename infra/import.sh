@@ -73,10 +73,12 @@ import google_secret_manager_secret.gemini "projects/$P/secrets/GEMINI_API_KEY"
 import google_service_account.deployer "projects/$P/serviceAccounts/github-deployer@$P.iam.gserviceaccount.com"
 import google_api_gateway_api.api "projects/$P/locations/global/apis/$API"
 import google_api_gateway_gateway.gateway "projects/$P/locations/$REGION/gateways/$GATEWAY"
+# The gateway's first config (bootstrap-production.sh names it the same).
+# Beta has none by that name, so the apply makes one there; it's never
+# switched to (deploy.sh controls which config is live).
+import google_api_gateway_api_config.initial "projects/$P/locations/global/apis/$API/configs/cfg-initial"
 # Not imported (adding them is harmless, so the apply just does it):
 # - enabled APIs, IAM role bindings and the bucket's public read
-# - the gateway's first config "cfg-initial": made if missing, but never
-#   switched to (deploy.sh controls which config is live)
 
 echo
 echo "Now: terraform plan $VARS"

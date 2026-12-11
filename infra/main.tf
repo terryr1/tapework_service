@@ -157,6 +157,11 @@ resource "google_api_gateway_api_config" "initial" {
   }
   lifecycle {
     create_before_destroy = true
+    # A config can't be edited, only replaced, and the live one is whatever
+    # scripts/deploy.sh last made. This first one is kept as it was created
+    # (by Terraform or by bootstrap-production.sh), so a changed spec never
+    # makes Terraform try to replace it.
+    ignore_changes = [openapi_documents, gateway_config]
   }
 }
 
