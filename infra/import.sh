@@ -19,6 +19,16 @@ fi
 cd "$(dirname "$0")"
 VARS="-var-file=env/$ENV_NAME.tfvars"
 
+if ! command -v terraform >/dev/null 2>&1; then
+  echo "Terraform isn't installed. On a Mac:" >&2
+  echo "  brew tap hashicorp/tap && brew install hashicorp/tap/terraform" >&2
+  exit 1
+fi
+if [[ ! -d .terraform ]]; then
+  echo "Run terraform init first: terraform init -backend-config=env/$ENV_NAME.backend.hcl" >&2
+  exit 1
+fi
+
 # The values in the tfvars file
 val() { sed -nE "s/^$1 *= *\"([^\"]*)\".*/\1/p" "env/$ENV_NAME.tfvars"; }
 P="$(val project_id)"
@@ -46,7 +56,8 @@ import() { # address, id
   if already "$1"; then echo "already managed: $1"; return; fi
   if terraform import -input=false $VARS "$1" "$2" >/tmp/tf-import.log 2>&1; then
     echo "imported: $1"
-  elif grep -qiE "cannot import non-existent|not found|404|doesn't exist|does not exist" /tmp/tf-import.log; then
+  # Only Google's own "it doesn't exist" answers count as missing
+  elif grep -qiE "cannot import non-existent remote object|Error 404|notFound|NOT_FOUND" /tmp/tf-import.log; then
     echo "not there yet (apply creates it): $1"
   else
     echo "FAILED: $1"; sed 's/^/    /' /tmp/tf-import.log | tail -5
