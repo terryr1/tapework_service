@@ -33,12 +33,13 @@ export const PROJECTS: Record<string, ProjectConfig> = {
         // tapework-6sddqqy7.uc.gateway.dev
         gateway: "tapework",
     },
-    // Filled in by scripts/bootstrap-production.sh when the project is made
+    // Made with infra/ (Terraform)
     "tapework-prod": {
         env: "production",
         bucket: "tapework-prod-uploads",
         database: "tapework",
-        gatewayServiceAccount: "PROJECT_NUMBER-compute@developer.gserviceaccount.com",
+        gatewayServiceAccount: "22340414755-compute@developer.gserviceaccount.com",
+        // tapework-gateway-a9gwmcj.uc.gateway.dev
         gateway: "tapework-gateway",
     },
 };
