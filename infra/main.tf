@@ -124,6 +124,16 @@ resource "google_project_iam_member" "deployer" {
   member   = "serviceAccount:${google_service_account.deployer.email}"
 }
 
+# The functions (v1) run as the App Engine default service account. Signed
+# URLs (uploads, playback) are signed by that account through the IAM
+# signBlob API, which needs Token Creator on itself.
+resource "google_service_account_iam_member" "functions_sign_urls" {
+  service_account_id = "projects/${var.project_id}/serviceAccounts/${var.project_id}@appspot.gserviceaccount.com"
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${var.project_id}@appspot.gserviceaccount.com"
+  depends_on         = [google_project_service.apis]
+}
+
 # API Gateway. Terraform creates the first version only; scripts/deploy.sh rolls new configs
 # on each deploy, so changes to the live config are ignored here.
 locals {
