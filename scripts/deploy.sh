@@ -59,7 +59,9 @@ if [[ "$SKIP_GATEWAY" == "1" ]]; then
 fi
 
 # The gateway's routes, pointed at this project's functions
-SPEC="$(mktemp -t tapework-api).yaml"
+# (A temp folder, because mktemp's template rules differ on macOS and Linux)
+SPEC_DIR="$(mktemp -d)"
+SPEC="$SPEC_DIR/tapework-api.yaml"
 sed "s/{{PROJECT_ID}}/$PROJECT_ID/g" functions/openapi/tapework-api.yaml > "$SPEC"
 
 # The gateway the app talks to, named in functions/src/env.ts
@@ -95,5 +97,5 @@ for old in $(gcloud api-gateway api-configs list --api "$API" --project "$PROJEC
   gcloud api-gateway api-configs delete "$old" --api "$API" --project "$PROJECT_ID" --quiet || true
 done || true
 
-rm -f "$SPEC"
+rm -rf "$SPEC_DIR"
 echo "Deployed $ENV_NAME"
