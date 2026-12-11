@@ -68,6 +68,12 @@ const updateUser = (db: Firestore) => gatewayOnly.https
             const userRef = db.collection("users").doc(uid);
             const previous = (await userRef.get()).data() ?? {};
             const previousLower = typeof previous.handle === "string" ? previous.handle.toLowerCase() : "";
+            // A handle is set once, at account setup, and never changes
+            // (names can). Sending the same handle back is fine.
+            if (typeof previous.handle === "string" && previous.handle && previous.handle !== handle) {
+                response.status(403).send({ error: "handle_locked", message: "Handles can't be changed." });
+                return;
+            }
             if (handleLower !== previousLower && !HANDLE_FORMAT.test(handle)) {
                 response.status(400).send({ error: "bad_handle", message: "Use 2 to 30 letters, numbers, dots or underscores." });
                 return;
