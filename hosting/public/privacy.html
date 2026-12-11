@@ -8,41 +8,52 @@
 </head>
 <body>
 <h1>Privacy Policy</h1>
-<p class="updated">Last updated: December 4, 2026</p>
+<p class="updated">Last updated: December 11, 2026</p>
 
-<p>Tapework is an app for recording audio and layering it over other people's recordings. This policy explains what information Tapework collects, how it is used, and the choices you have.</p>
+<p>Tapework is an app for recording audio and layering it over other people's tapes. This policy explains what information Tapework collects, how it is used, and the choices you have.</p>
 
 <h2>Information you give us</h2>
 <ul>
-  <li><strong>Account information.</strong> When you sign in with Apple, Google or email, we receive your email address and an account identifier from that service. If you use Apple's "Hide My Email", we receive a relay address instead.</li>
+  <li><strong>Account information.</strong> When you sign in with Apple or Google, we receive your email address and an account identifier from that service. If you use Apple's "Hide My Email", we receive a relay address instead.</li>
   <li><strong>Profile.</strong> Your name, handle and profile photo.</li>
-  <li><strong>Recordings.</strong> Audio you record and save, its title, and which recordings it was layered over.</li>
-  <li><strong>Reports.</strong> If you report content, the report and the content it refers to.</li>
+  <li><strong>Recordings.</strong> Audio you record and save, its title, its layer volumes, and which tape it was recorded over.</li>
+  <li><strong>Reports and feedback.</strong> If you report content, the report and the content it refers to. If you send feedback, what you write.</li>
 </ul>
 
 <h2>Information collected as you use Tapework</h2>
 <ul>
-  <li>Who you follow and who follows you.</li>
-  <li>Your listening history and the song you are currently playing, used to build your feed.</li>
+  <li>Who you follow, who follows you, and who you block.</li>
+  <li>The tapes you like, your listening history and the tape you are currently playing, used to build your feed.</li>
+  <li>Crash reports. If the app crashes or hits an error, it sends a report to Firebase Crashlytics with technical details such as the device model, iOS version and an installation ID. Crash reports are not linked to your account.</li>
 </ul>
-<p>Tapework uses the microphone only while you are recording. It reads your photo library only when you choose a profile photo, and uploads only the photo you pick.</p>
+<p>Tapework uses the microphone only while you are recording. Noise reduction runs on your phone, before anything is uploaded. Tapework reads your photo library only when you choose a profile photo, and uploads only the photo you pick.</p>
+
+<h2>Automatic checks on what you upload</h2>
+<p>To keep Tapework safe, new recordings and profile photos are checked automatically by Google's AI services:</p>
+<ul>
+  <li><strong>Recordings</strong> are sent to Google's Gemini API, which listens to each new recording once. It marks recordings with explicit lyrics as explicit, flags inappropriate audio, and adds descriptive tags (such as genre and mood) that may later be used to organize and recommend tapes.</li>
+  <li><strong>Profile photos</strong> are checked with Google Cloud Vision SafeSearch, and explicit photos are rejected.</li>
+</ul>
+<p>We use Google's paid services for these checks. Under Google's terms for them, Google does not use your recordings or photos to train its models. If a recording is flagged as inappropriate, it is hidden and kept for a person on our team to review.</p>
 
 <h2>What is public</h2>
-<p>Your name, handle, profile photo and saved recordings are visible to other Tapework users. Other users can record over your recordings, and the result shows your recording as one of its layers.</p>
+<p>Your name, handle, profile photo and saved recordings are visible to other Tapework users. Other users can record over your tapes, and the result shows your recording as one of its layers. Blocking is private: the person you block is not told.</p>
 
 <h2>How we use information</h2>
 <ul>
   <li>To run the app: sign you in, store and play recordings, and show your profile.</li>
   <li>To build your feed and artist pages.</li>
-  <li>To review reported content and keep Tapework safe.</li>
+  <li>To review reported or flagged content, enforce our Terms of Service, and keep Tapework safe.</li>
+  <li>To find and fix crashes and errors.</li>
 </ul>
 <p>We do not sell your information, show ads, or use it to track you across other apps or websites.</p>
 
 <h2>Where information is stored</h2>
-<p>Tapework stores data with Google Firebase and Google Cloud in the United States. These providers process data on our behalf. Sign-in with Apple or Google is also handled by those companies under their own privacy policies.</p>
+<p>Tapework stores data with Google Firebase and Google Cloud in the United States. Google processes data on our behalf, including for the automatic checks above. Sign-in with Apple or Google is handled by those companies under their own privacy policies.</p>
 
 <h2>Keeping and deleting information</h2>
-<p>We keep your information while your account exists. You can ask us to delete your account and the information connected to it at any time. Recordings that other users layered over may keep a copy of your layer as part of their song unless you ask us to remove it.</p>
+<p>We keep your information while your account exists. You can delete your account at any time in the app, under Settings, then Delete account. This deletes your sign-in, profile, photo, recordings and their audio files, likes, follows and feed, and frees your handle. Your layers are also removed from other people's tapes, which keep playing with their remaining layers.</p>
+<p>A few records are kept after deletion for safety and legal reasons: recordings removed for breaking our rules, and the record of accounts banned for it. These are kept only as long as needed to handle appeals and prevent abuse.</p>
 
 <h2>Children</h2>
 <p>Tapework is not meant for children under 13, and we do not knowingly collect information from them. If you believe a child under 13 has an account, contact us and we will delete it.</p>
@@ -51,8 +62,8 @@
 <p>If we change this policy, we will update the date above. If the changes are significant, we will let you know in the app.</p>
 
 <h2>Contact</h2>
-<p>For questions, or to ask for your data or its deletion, use the report option in the app.</p>
+<p>For questions, or to ask for a copy of your data, email <a href="mailto:tapeworkdev@gmail.com">tapeworkdev@gmail.com</a>.</p>
 
-<p><a href="/terms.html">Terms of Service</a></p>
+<p><a href="/support.html">Support</a> · <a href="/terms.html">Terms of Service</a></p>
 </body>
 </html>
