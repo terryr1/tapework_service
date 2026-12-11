@@ -151,6 +151,14 @@ export const deleteAccount = (db: Firestore) => gatewayOnlyWith({ timeoutSeconds
                 await fanRef.set({ followingCount: FieldValue.increment(-1) }, { merge: true }).catch(() => { });
             }
 
+            // Their handle becomes free again
+            const handleLower = String((await userRef.get()).get("handleLower") ?? (await userRef.get()).get("handle") ?? "").toLowerCase();
+            if (handleLower) {
+                const claimRef = db.collection("handles").doc(handleLower);
+                const claim = await claimRef.get();
+                if (claim.exists && claim.get("uid") === uid) await claimRef.delete();
+            }
+
             // Everything under their user doc, then the doc itself
             await db.recursiveDelete(userRef);
 
