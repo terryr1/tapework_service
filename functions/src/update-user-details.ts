@@ -56,7 +56,9 @@ const updateUser = (db: Firestore) => gatewayOnly.https
         try {
             const userRef = db.collection("users").doc(uid);
             const previous = (await userRef.get()).data() ?? {};
-            await userRef.update({ name, handle });
+            // set+merge, not update: works even if the new-user trigger
+            // hasn't made the doc yet
+            await userRef.set({ userId: uid, name, handle }, { merge: true });
 
             // New name: update it on this artist's songs and layers
             if (previous.name !== name) {

@@ -8,6 +8,8 @@ import * as functions from "firebase-functions/v1";
 const createUserDoc = (db: Firestore) => functions.auth.user().onCreate(async (user) => {
     try {
         console.log(user.uid);
+        // Merged, not overwritten: the app can save a name and handle before
+        // this runs (it starts a moment after sign-in), and those must stay
         await db.collection("users").doc(user.uid).set({
           userId: user.uid,
           followerCount: 0,
@@ -15,7 +17,7 @@ const createUserDoc = (db: Firestore) => functions.auth.user().onCreate(async (u
           totalListeningTime: 0,
           history: [],
           historyIndex: -1
-        });
+        }, { merge: true });
         console.log(`Created user doc for ${user.uid}`);
       } catch (err) {
         console.error("Error creating user doc:", err);
