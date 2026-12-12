@@ -2,7 +2,7 @@
 
 import { Storage } from "@google-cloud/storage";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
-import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { removeLayer } from "./moderation";
 import { GEMINI_API_KEY, secretValue } from "./secrets";
 
@@ -142,12 +142,29 @@ const tagsOf = (a: Analysis) => [
     ...(a.language && a.vocals !== "none" ? [`language:${a.language}`] : []),
 ];
 
-export const analyzeRecording = onDocumentCreated(
-    { document: "composites/{songId}", database: DATABASE, timeoutSeconds: 300, memory: "512MiB", retry: false, secrets: [GEMINI_API_KEY] },
-    async (event) => {
+const TRIGGER_OPTIONS = { document: "composites/{songId}", database: DATABASE, timeoutSeconds: 300, memory: "512MiB" as const, retry: false, secrets: [GEMINI_API_KEY] };
+
+export const analyzeRecording = onDocumentCreated(TRIGGER_OPTIONS, async (event) => {
+    await analyzeNewestLayer(event.params.songId, event.data?.get("clipIds") ?? []);
+});
+
+/**
+ * Editing a tape can re-record your layer in it (the tape keeps its id, see
+ * generate-clip-metadata.ts), which sets layerReplacedAt. The new layer gets
+ * the same check as a new tape's. Other edits (name, volumes, dropping
+ * layers) leave layerReplacedAt alone, so they don't run this.
+ */
+export const analyzeReplacedRecording = onDocumentUpdated(TRIGGER_OPTIONS, async (event) => {
+    const before = event.data?.before;
+    const after = event.data?.after;
+    if (!after?.exists) return;
+    const replacedAt = after.get("layerReplacedAt");
+    if (!replacedAt || replacedAt === before?.get("layerReplacedAt")) return;
+    await analyzeNewestLayer(event.params.songId, after.get("clipIds") ?? []);
+});
+
+async function analyzeNewestLayer(songId: string, clipIds: string[]) {
         const fs = getFirestore(DATABASE);
-        const songId = event.params.songId;
-        const clipIds: string[] = event.data?.get("clipIds") ?? [];
         const clipId = clipIds[clipIds.length - 1];
         if (!clipId) return;
         const clipRef = fs.collection("clips").doc(clipId);
@@ -227,4 +244,4 @@ export const analyzeRecording = onDocumentCreated(
                 createdAt: FieldValue.serverTimestamp(),
             });
         }
-    });
+}

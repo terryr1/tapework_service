@@ -67,6 +67,25 @@ const getUploadUrl = gatewayOnly.https
       response.status(403).send({ error: "banned", message: "This account is suspended." });
       return;
     }
+    // Re-recording your layer of one of your tapes (editing it): the new
+    // take replaces your old one in that tape, which keeps its id, likes
+    // and place in feeds (see generate-clip-metadata.ts). Only your own.
+    const replaceCompositeId = mediaType === "clip" && typeof request.body.replaceCompositeId === "string"
+      ? request.body.replaceCompositeId
+      : undefined;
+    if (replaceCompositeId !== undefined) {
+      const tape = /^[A-Za-z0-9]{1,40}$/.test(replaceCompositeId)
+        ? await getFirestore(DATABASE).collection("composites").doc(replaceCompositeId).get()
+        : null;
+      if (!tape?.exists) {
+        response.status(404).send({ error: "not_found", message: "Tape not found" });
+        return;
+      }
+      if (tape.get("artistId") !== uid) {
+        response.status(403).send({ error: "forbidden", message: "You can only edit your own tapes" });
+        return;
+      }
+    }
     if (mediaType === "clip") {
       if (recordingsToday(userDoc.data()) >= MAX_RECORDINGS_PER_DAY) {
         response.status(429).send({
@@ -109,6 +128,8 @@ const getUploadUrl = gatewayOnly.https
             ...(typeof request.body.ownVolume === "string" && VOLUME_FORMAT.test(request.body.ownVolume)
               ? { 'x-goog-meta-own-volume': request.body.ownVolume }
               : {}),
+            // The tape this take replaces your layer in (checked above)
+            ...(replaceCompositeId ? { 'x-goog-meta-replace-composite': replaceCompositeId } : {}),
           },
         }
         : {}),

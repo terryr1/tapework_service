@@ -4,7 +4,7 @@ import { onObjectFinalized } from "firebase-functions/storage";
 import { Storage } from "@google-cloud/storage";
 import path from "path";
 import { parseStream } from "music-metadata";
-import { Firestore } from "firebase-admin/firestore";
+import { FieldValue, Firestore } from "firebase-admin/firestore";
 import { moderateImage } from "./moderate-image";
 import { anyLayerExplicit } from "./explicit";
 import { countRecording, DURATION_SLACK_SECONDS, MAX_LAYERS, MAX_RECORDING_SECONDS } from "./upload-limits";
@@ -157,6 +157,28 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         console.log("No such document!");
     }
 
+    // Re-recording your layer of one of your tapes (editing it): the take
+    // replaces your old layer in that tape. It can keep or drop the layers
+    // the tape was recorded over, never add others. (If the tape is gone or
+    // isn't yours, this take becomes a new tape as usual.)
+    const replaceId = event.data.metadata?.['replace-composite'];
+    let replaceRef: FirebaseFirestore.DocumentReference | null = null;
+    let replacedOwnClipId: string | undefined;
+    if (typeof replaceId === "string" && /^[A-Za-z0-9]{1,40}$/.test(replaceId)) {
+        const ref = db.collection("composites").doc(replaceId);
+        const tape = await ref.get();
+        if (tape.exists && tape.get("artistId") === userId) {
+            const old: string[] = tape.get("clipIds") ?? [];
+            replacedOwnClipId = old[old.length - 1];
+            const others = old.slice(0, -1);
+            const kept = clipIds.filter((id) => others.includes(id));
+            clipIds.splice(0, clipIds.length, ...kept);
+            replaceRef = ref;
+        } else {
+            console.warn(`replace-composite ${replaceId} not found or not ${userId}'s: saving as a new tape`);
+        }
+    }
+
     const clipRef = db.collection("clips").doc();
     const clipId = clipRef.id; // Get the ID here
 
@@ -195,6 +217,39 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
     }
     const ownVolume = toVolume(event.data.metadata?.['own-volume']);
     if (ownVolume < 1) volumes[clipId] = ownVolume;
+
+    if (replaceRef) {
+        // Same tape (id, likes, plays, feeds), new layer of yours and new mix.
+        // layerReplacedAt starts the check of the new audio (analyze-recording.ts).
+        await replaceRef.update({
+            title: songName,
+            clipIds: clipIds,
+            artistName: docSnap.data()?.name,
+            duration: audioDetails?.format?.duration ? audioDetails?.format?.duration : 0,
+            explicit: songExplicit,
+            layerArtistIds,
+            volumes: Object.keys(volumes).length > 0 ? volumes : FieldValue.delete(),
+            editedAt: Date.now(),
+            layerReplacedAt: Date.now(),
+        });
+        // Your old layer goes too, unless someone recorded over this tape
+        // since (their tapes play it), like deleting a tape
+        if (replacedOwnClipId && replacedOwnClipId !== clipId) {
+            const oldRef = db.collection("clips").doc(replacedOwnClipId);
+            const [oldClip, usedElsewhere] = await Promise.all([
+                oldRef.get(),
+                db.collection("composites").where("clipIds", "array-contains", replacedOwnClipId).limit(1).get(),
+            ]);
+            if (oldClip.exists && oldClip.get("artistId") === userId && usedElsewhere.empty) {
+                const oldPath = oldClip.get("path");
+                if (typeof oldPath === "string" && oldPath) {
+                    await bucket.file(oldPath).delete({ ignoreNotFound: true });
+                }
+                await oldRef.delete();
+            }
+        }
+        return;
+    }
 
     await db.collection("composites").doc().set({
         title: songName,

@@ -19,7 +19,8 @@ import { getLikedClips, likeClip } from "./likes";
 import deleteComposite from "./delete-composite";
 import sendFeedback from "./send-feedback";
 import { checkReportedSong, onBanDecision, onModerationDecision } from "./moderation";
-import { analyzeRecording } from "./analyze-recording";
+import { analyzeRecording, analyzeReplacedRecording } from "./analyze-recording";
+import updateComposite from "./update-composite";
 import { DATABASE, PROJECT_ID } from "./env";
 import { blockArtist, deleteAccount } from "./account";
 
@@ -43,11 +44,13 @@ exports.reportContent = reportContent(db);
 exports.likeClip = likeClip(db);
 exports.getLikedClips = getLikedClips(db);
 exports.deleteComposite = deleteComposite(db);
+exports.updateComposite = updateComposite(db);
 exports.sendFeedback = sendFeedback(db);
 // Reported songs: AI check, your decisions, and ban appeals
 exports.checkReportedSong = checkReportedSong;
 // Every new recording: explicit label, inappropriate audio check, music tags
 exports.analyzeRecording = analyzeRecording;
+exports.analyzeReplacedRecording = analyzeReplacedRecording;
 // Apple requires both: delete your account, and block people
 exports.blockArtist = blockArtist(db);
 exports.deleteAccount = deleteAccount(db);

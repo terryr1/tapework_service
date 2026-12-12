@@ -503,6 +503,51 @@ paths:
           description: Internal server error
       security:
         - firebase: []
+  /update-composite:
+    post:
+      summary: Edit one of the signed-in user's tapes (name, layer volumes, layers kept)
+      operationId: update-composite
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - compositeId
+              - title
+              - clipIds
+            properties:
+              compositeId:
+                type: string
+              title:
+                type: string
+              clipIds:
+                type: string
+              volumes:
+                type: string
+      x-google-backend:
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/updateComposite
+        protocol: h2
+      responses:
+        200:
+          description: Saved
+        400:
+          description: Bad request
+        401:
+          description: Unauthorized
+        403:
+          description: Not the tape's artist
+        404:
+          description: Tape not found
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
   /send-feedback:
     post:
       summary: Send feedback from the signed-in user
