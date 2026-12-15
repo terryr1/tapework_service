@@ -124,7 +124,7 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         throw err;
     }
 
-    // Limits: at most 60 seconds, and 10 saved recordings a day per person
+    // Limits: at most 3 minutes, and 5 saved recordings a day per person
     // (see upload-limits.ts). Uploads over either are deleted.
     const seconds = Number(audioDetails?.format?.duration ?? 0);
     if (seconds > MAX_RECORDING_SECONDS + DURATION_SLACK_SECONDS) {

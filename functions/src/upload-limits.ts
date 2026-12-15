@@ -16,8 +16,10 @@ import { Firestore } from "firebase-admin/firestore";
  * scripts can't get around them.
  */
 
-export const MAX_RECORDING_SECONDS = 60;
-// A little slack for encoder padding at the end of a 60-second take
+// 3 minutes per layer (a 3-minute take at 128 kbps is about 2.9 MB, under
+// the 5 MB upload limit in get-upload-url.ts)
+export const MAX_RECORDING_SECONDS = 3 * 60;
+// A little slack for encoder padding at the end of a full-length take
 export const DURATION_SLACK_SECONDS = 1.5;
 export const MAX_RECORDINGS_PER_DAY = 5;
 // Most layers a song can have, the new recording included
