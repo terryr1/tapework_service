@@ -142,7 +142,8 @@ const getUploadUrl = gatewayOnly.https
             ...(replaceCompositeId ? { 'x-goog-meta-replace-composite': replaceCompositeId } : {}),
             // Who it's shared with (checked above). Signed only when not
             // public, so older app versions (which don't send it) still upload.
-            ...(sharing.visibility !== "public" ? { 'x-goog-meta-visibility': sharing.visibility } : {}),
+            // (Editing always sends it, so a tape can be changed back to public)
+            ...(sharing.visibility !== "public" || replaceCompositeId ? { 'x-goog-meta-visibility': sharing.visibility } : {}),
             ...(sharing.groupId ? { 'x-goog-meta-group-id': sharing.groupId } : {}),
           },
         }
