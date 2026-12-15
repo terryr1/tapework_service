@@ -4,6 +4,7 @@ import { Storage } from "@google-cloud/storage";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { removeLayer } from "./moderation";
+import { isPublic } from "./audience";
 import { GEMINI_API_KEY, secretValue } from "./secrets";
 
 /**
@@ -144,32 +145,52 @@ const tagsOf = (a: Analysis) => [
 
 const TRIGGER_OPTIONS = { document: "composites/{songId}", database: DATABASE, timeoutSeconds: 300, memory: "512MiB" as const, retry: false, secrets: [GEMINI_API_KEY] };
 
+/**
+ * Only public tapes are checked: followers-only, group and private tapes
+ * aren't (no Gemini cost for a band's ideas). A public tape gets every layer
+ * in it checked that hasn't been yet, so layers first saved privately (a
+ * band's) are checked once they're in something public. Each layer is
+ * checked once, ever, so a public tape over public tapes checks only its
+ * new layer, as before.
+ */
 export const analyzeRecording = onDocumentCreated(TRIGGER_OPTIONS, async (event) => {
-    await analyzeNewestLayer(event.params.songId, event.data?.get("clipIds") ?? []);
+    await analyzePublicTape(event.params.songId, event.data?.data());
 });
 
 /**
- * Editing a tape can re-record your layer in it (the tape keeps its id, see
- * generate-clip-metadata.ts), which sets layerReplacedAt. The new layer gets
- * the same check as a new tape's. Other edits (name, volumes, dropping
- * layers) leave layerReplacedAt alone, so they don't run this.
+ * A tape changed: check it when it newly needs it.
+ * - It became public (edited from followers, a group or private)
+ * - Its artist re-recorded their layer in it (the tape keeps its id, see
+ *   generate-clip-metadata.ts), which sets layerReplacedAt
+ * Other edits (name, volumes, dropping layers) don't run it.
  */
 export const analyzeReplacedRecording = onDocumentUpdated(TRIGGER_OPTIONS, async (event) => {
     const before = event.data?.before;
     const after = event.data?.after;
     if (!after?.exists) return;
+    const becamePublic = isPublic(after.data()) && !isPublic(before?.data());
     const replacedAt = after.get("layerReplacedAt");
-    if (!replacedAt || replacedAt === before?.get("layerReplacedAt")) return;
-    await analyzeNewestLayer(event.params.songId, after.get("clipIds") ?? []);
+    const layerReplaced = !!replacedAt && replacedAt !== before?.get("layerReplacedAt");
+    if (!becamePublic && !layerReplaced) return;
+    await analyzePublicTape(event.params.songId, after.data());
 });
 
-async function analyzeNewestLayer(songId: string, clipIds: string[]) {
+/** Checks the layers of a public tape that haven't been checked, one at a time */
+async function analyzePublicTape(songId: string, data: any) {
+    if (!data || !isPublic(data)) return;
+    const clipIds: string[] = Array.isArray(data.clipIds) ? data.clipIds : [];
+    // Newest (your own) first: it's the one most likely to be new
+    for (const clipId of [...clipIds].reverse()) {
+        await analyzeLayer(songId, clipId);
+    }
+}
+
+async function analyzeLayer(songId: string, clipId: string) {
         const fs = getFirestore(DATABASE);
-        const clipId = clipIds[clipIds.length - 1];
         if (!clipId) return;
         const clipRef = fs.collection("clips").doc(clipId);
         const clip = await clipRef.get();
-        // Already listened to (a tape can only add one new layer, but be safe)
+        // Each layer is listened to once
         if (!clip.exists || clip.get("analysis")) return;
 
         const apiKey = secretValue(GEMINI_API_KEY);
@@ -234,14 +255,16 @@ async function analyzeNewestLayer(songId: string, clipIds: string[]) {
                 source: "upload",
                 status: "needs_review",
                 decidedBy: "ai",
-                removedClipIds: [clipId],
-                verdicts: [{
+                // Added to, not replaced: a public tape can have more than one
+                // unchecked layer, and each one flagged goes on the list
+                removedClipIds: FieldValue.arrayUnion(clipId),
+                verdicts: FieldValue.arrayUnion({
                     clipId,
                     flagged: true,
                     categories: result.blocked ? ["blocked"] : (a?.flagCategories ?? []),
                     reason: result.blocked ?? a?.reason ?? null,
-                }],
+                }),
                 createdAt: FieldValue.serverTimestamp(),
-            });
+            }, { merge: true });
         }
 }
