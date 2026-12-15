@@ -19,7 +19,7 @@ import { Firestore } from "firebase-admin/firestore";
 export const MAX_RECORDING_SECONDS = 60;
 // A little slack for encoder padding at the end of a 60-second take
 export const DURATION_SLACK_SECONDS = 1.5;
-export const MAX_RECORDINGS_PER_DAY = 10;
+export const MAX_RECORDINGS_PER_DAY = 5;
 // Most layers a song can have, the new recording included
 export const MAX_LAYERS = 9;
 export const LIMIT_TIME_ZONE = "America/New_York";
