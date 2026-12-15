@@ -8,6 +8,7 @@ import { clipsWithUrls } from "./clip-urls";
 import { Composite } from "./get-stream-url";
 import { isVisibleTo } from "./moderation";
 import { blockedSet, involvesBlocked } from "./blocking";
+import { audienceFor } from "./audience";
 
 export type { ClipDetails } from "./clip-urls";
 
@@ -69,7 +70,9 @@ const getPrevClip = (db: Firestore) => gatewayOnly.https
 
             const composite = await compositePromise;
             // Gone, or hidden/removed by moderation: nothing to go back to
-            if (!composite.exists || !isVisibleTo(composite.data(), uid) || involvesBlocked(composite.data(), blockedSet(userData))) {
+            // ...or no longer shared with you
+            if (!composite.exists || !isVisibleTo(composite.data(), uid) || involvesBlocked(composite.data(), blockedSet(userData))
+                || !(await audienceFor(db, uid).canSee(composite.data()))) {
                 await writes;
                 response.status(200).send({});
                 return;

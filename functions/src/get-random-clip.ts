@@ -9,6 +9,7 @@ import { Composite } from "./get-stream-url";
 import { blocksExplicit, isExplicit } from "./explicit";
 import { blockedSet, involvesBlocked } from "./blocking";
 import { isVisible } from "./moderation";
+import { audienceFor, isPublic } from "./audience";
 
 export type { ClipDetails } from "./clip-urls";
 
@@ -19,10 +20,11 @@ const MAX_SKIPPED = 5;
 const MAX_SKIPPED_FILTERED = 20;
 
 /** A song with its layers' stream URLs, or null if it no longer exists */
-const songFor = async (db: Firestore, compositeId: string) => {
+const songFor = async (db: Firestore, compositeId: string, canSee: (data: any) => Promise<boolean>) => {
     const doc = await db.collection("composites").doc(compositeId).get();
-    // Hidden (reported or banned) and removed songs are skipped like deleted ones
-    if (!doc.exists || !isVisible(doc.data())) return null;
+    // Hidden (reported or banned) and removed songs are skipped like deleted
+    // ones, and so are tapes not (or no longer) shared with this listener
+    if (!doc.exists || !isVisible(doc.data()) || !(await canSee(doc.data()))) return null;
     const compositeData = { ...(doc.data() as Composite), id: compositeId };
     const clipData = await clipsWithUrls(db, compositeData.clipIds, (compositeData as any).volumes);
     return { clipData, compositeData };
@@ -55,6 +57,8 @@ const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
         }
 
         const peek = request.query.peek === "1";
+        // Who this listener may hear (public tapes need no reads)
+        const { canSee } = audienceFor(db, uid);
 
         try {
             const userRef = db.collection("users").doc(uid);
@@ -75,7 +79,7 @@ const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
                     currentlyPlaying: compositeId,
                     historyIndex: historyIndex - 1,
                 });
-                const [song] = await Promise.all([songFor(db, compositeId), writes]);
+                const [song] = await Promise.all([songFor(db, compositeId, canSee), writes]);
                 if (!song) {
                     response.status(404).send({ error: "Song not found" });
                     return;
@@ -89,7 +93,9 @@ const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
             if (top.empty) {
                 const recent = await db.collection("composites").orderBy("uploadedAt").limit(50).get();
                 const batch = db.batch();
-                recent.docs.forEach((composite) => {
+                // Discovery only brings in public tapes; followers and group
+                // members get the others when they're saved
+                recent.docs.filter((composite) => isPublic(composite.data())).forEach((composite) => {
                     batch.set(feedRef.doc(composite.id), {
                         addedAt: admin.firestore.FieldValue.serverTimestamp(),
                         source: "random",
@@ -117,13 +123,13 @@ const getRandomClipUrl = (db: Firestore) => gatewayOnly.https
                 !!s && !(blockExplicit && isExplicit(s.compositeData)) && !involvesBlocked(s.compositeData, blocked);
             const maxSkipped = blockExplicit || blocked.size > 0 ? MAX_SKIPPED_FILTERED : MAX_SKIPPED;
             let feedItem = top.docs[0];
-            let song = await songFor(db, feedItem.id);
+            let song = await songFor(db, feedItem.id, canSee);
             for (let skipped = 0; !usable(song) && skipped < maxSkipped; skipped++) {
                 await feedItem.ref.delete();
                 const nextTop = await topOfFeed();
                 if (nextTop.empty) break;
                 feedItem = nextTop.docs[0];
-                song = await songFor(db, feedItem.id);
+                song = await songFor(db, feedItem.id, canSee);
             }
             if (!song || !usable(song)) {
                 response.status(404).send({ error: "No songs available" });

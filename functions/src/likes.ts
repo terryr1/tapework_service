@@ -7,6 +7,7 @@ import { FieldValue, Firestore } from "firebase-admin/firestore";
 import { isExplicit, userBlocksExplicit } from "./explicit";
 import { isVisibleTo } from "./moderation";
 import { userBlockedSet, involvesBlocked } from "./blocking";
+import { audienceFor } from "./audience";
 
 // Likes live in users/{uid}/likes/{compositeId}, with the time liked. One
 // document per like keeps each user's list unbounded and easy to page.
@@ -107,11 +108,13 @@ export const getLikedClips = (db: Firestore) => gatewayOnly.https
             ]);
 
             // Explicit songs are hidden (not unliked) while the setting is on
-            const data = composites
+            const listed = composites
                 .filter((doc) => doc.exists)
                 .filter((doc) => isVisibleTo(doc.data(), uid))
                 .filter((doc) => !(hideExplicit && isExplicit(doc.data())))
-                .filter((doc) => !involvesBlocked(doc.data(), blocked))
+                .filter((doc) => !involvesBlocked(doc.data(), blocked));
+            // Liked while shared with you, since unshared: hidden (not unliked)
+            const data = (await audienceFor(db, uid).filter(listed, (doc) => doc.data()))
                 .map((doc) => ({ compositeId: doc.id, compositeData: doc.data() }));
 
             response.status(200).send({ data });

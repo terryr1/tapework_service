@@ -4,6 +4,7 @@ import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { FieldValue, Firestore } from "firebase-admin/firestore";
+import { checkSharing } from "./audience";
 
 // "clipId:0.60,clipId:1.00", the same format as the upload link's mix
 const VOLUMES_FORMAT = /^[A-Za-z0-9]{1,40}:(0(\.\d{1,3})?|1(\.0{1,3})?)(,[A-Za-z0-9]{1,40}:(0(\.\d{1,3})?|1(\.0{1,3})?))*$/;
@@ -44,7 +45,7 @@ const updateComposite = (db: Firestore) => gatewayOnly.https
             return;
         }
 
-        const { compositeId, title, clipIds, volumes } = request.body ?? {};
+        const { compositeId, title, clipIds, volumes, visibility, groupId } = request.body ?? {};
         if (typeof compositeId !== "string" || !compositeId || compositeId.includes("/")) {
             response.status(400).send({ error: "bad_request", message: "compositeId is required" });
             return;
@@ -96,6 +97,17 @@ const updateComposite = (db: Firestore) => gatewayOnly.https
                 if (nextClipIds.includes(id) && Number.isFinite(v) && v < 1) mix[id] = v;
             }
 
+            // Who it's shared with (left as it is when not sent)
+            let sharingFields: Record<string, unknown> = {};
+            if (visibility !== undefined) {
+                const sharing = await checkSharing(db, uid, visibility, groupId);
+                if ("error" in sharing) {
+                    response.status(400).send({ error: "bad_sharing", message: sharing.error });
+                    return;
+                }
+                sharingFields = { visibility: sharing.visibility, groupId: sharing.groupId ?? FieldValue.delete() };
+            }
+
             // Everyone with a layer in it, for blocking (see blocking.ts)
             const layerDocs = kept.length > 0 ? await db.getAll(...kept.map((id) => db.collection("clips").doc(id))) : [];
             const layerArtistIds = [...new Set([uid, ...layerDocs.map((d) => d.get("artistId")).filter((a): a is string => typeof a === "string")])];
@@ -106,6 +118,7 @@ const updateComposite = (db: Firestore) => gatewayOnly.https
                 clipIds: nextClipIds,
                 volumes: Object.keys(mix).length > 0 ? mix : FieldValue.delete(),
                 layerArtistIds,
+                ...sharingFields,
                 editedAt: Date.now(),
             });
             // The tape's name shows from your layer in players, so rename it too

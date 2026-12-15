@@ -16,6 +16,7 @@ const VOLUME_FORMAT = /^(0(\.\d{1,3})?|1(\.0{1,3})?)$/;
 const VOLUMES_FORMAT = /^([A-Za-z0-9]{1,40}:(0(\.\d{1,3})?|1(\.0{1,3})?)(,|$))*$/;
 
 import { BUCKET as bucketName, DATABASE } from "./env";
+import { checkSharing } from "./audience";
 
 /**
  * Cloud Function to generate a signed URL for uploading files to GCS.
@@ -86,6 +87,15 @@ const getUploadUrl = gatewayOnly.https
         return;
       }
     }
+    // Who the tape is shared with: public, followers, a group of yours, or
+    // only you (missing = public)
+    const sharing = mediaType === "clip"
+      ? await checkSharing(getFirestore(DATABASE), uid, request.body.visibility, request.body.groupId)
+      : { visibility: "public" as const, groupId: null };
+    if ("error" in sharing) {
+      response.status(400).send({ error: "bad_sharing", message: sharing.error });
+      return;
+    }
     if (mediaType === "clip") {
       if (recordingsToday(userDoc.data()) >= MAX_RECORDINGS_PER_DAY) {
         response.status(429).send({
@@ -130,6 +140,10 @@ const getUploadUrl = gatewayOnly.https
               : {}),
             // The tape this take replaces your layer in (checked above)
             ...(replaceCompositeId ? { 'x-goog-meta-replace-composite': replaceCompositeId } : {}),
+            // Who it's shared with (checked above). Signed only when not
+            // public, so older app versions (which don't send it) still upload.
+            ...(sharing.visibility !== "public" ? { 'x-goog-meta-visibility': sharing.visibility } : {}),
+            ...(sharing.groupId ? { 'x-goog-meta-group-id': sharing.groupId } : {}),
           },
         }
         : {}),

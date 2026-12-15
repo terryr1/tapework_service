@@ -7,6 +7,7 @@ import * as admin from "firebase-admin";
 import { blocksExplicit, isExplicit } from "./explicit";
 import { isVisibleTo } from "./moderation";
 import { blockedSet, involvesBlocked } from "./blocking";
+import { audienceFor, visibilityOf } from "./audience";
 
 const COMPOSITES_PER_PAGE = 10; // Adjust based on your needs
 
@@ -77,16 +78,25 @@ const getArtistClips = (db: Firestore) => gatewayOnly.https
             // Someone you blocked: their page is empty for you
             const blocked = blockedSet(viewerDoc.data());
             const isBlocked = uid !== artistId && blocked.has(artistId);
-            const data = compositesSnapshot.docs
+            const listed = compositesSnapshot.docs
                 // Removed songs are gone; hidden ones (reported, banned)
                 // still show on the artist's own page
                 .filter(doc => isVisibleTo(doc.data(), uid))
                 .filter(doc => !(hideExplicit && isExplicit(doc.data())))
-                .filter(doc => !isBlocked && (uid === artistId || !involvesBlocked(doc.data(), blocked)))
-                .map(doc => ({
-                    compositeId: doc.id,
-                    compositeData: doc.data(),
-                }));
+                .filter(doc => !isBlocked && (uid === artistId || !involvesBlocked(doc.data(), blocked)));
+            // Only the tapes shared with you (all of them on your own page).
+            // You following this artist is already known, so followers-only
+            // tapes need no extra read.
+            const shared = uid === artistId
+                ? listed
+                : await audienceFor(db, uid).filter(listed, (doc) => {
+                    const d = doc.data();
+                    return visibilityOf(d) === "followers" ? { ...d, visibility: mine.exists ? "public" : "private" } : d;
+                });
+            const data = shared.map(doc => ({
+                compositeId: doc.id,
+                compositeData: doc.data(),
+            }));
             const lastDoc = compositesSnapshot.docs[compositesSnapshot.docs.length - 1];
 
             response.status(200).send({

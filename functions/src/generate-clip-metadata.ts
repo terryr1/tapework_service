@@ -6,6 +6,7 @@ import path from "path";
 import { parseStream } from "music-metadata";
 import { FieldValue, Firestore } from "firebase-admin/firestore";
 import { moderateImage } from "./moderate-image";
+import { checkSharing } from "./audience";
 import { anyLayerExplicit } from "./explicit";
 import { countRecording, DURATION_SLACK_SECONDS, MAX_LAYERS, MAX_RECORDING_SECONDS } from "./upload-limits";
 import { PENDING_PREFIX, processPendingProfileImage, RESIZED_FLAG, resizeProfileImage } from "./resize-profile-image";
@@ -179,6 +180,20 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         }
     }
 
+    // Who it's shared with (signed into the upload link). Checked again in
+    // case the group was deleted since; anything off falls back to private,
+    // never to public.
+    const askedVisibility = event.data.metadata?.['visibility'];
+    const askedGroupId = event.data.metadata?.['group-id'];
+    let sharing = await checkSharing(db, userId, askedVisibility, askedGroupId);
+    if ("error" in sharing) {
+        console.warn(`Sharing ${askedVisibility}/${askedGroupId} no longer valid (${sharing.error}): saving as private`);
+        sharing = { visibility: "private", groupId: null };
+    }
+    const sharingFields = sharing.visibility === "public"
+        ? { visibility: "public" as const, groupId: FieldValue.delete() }
+        : { visibility: sharing.visibility, groupId: sharing.groupId ?? FieldValue.delete() };
+
     const clipRef = db.collection("clips").doc();
     const clipId = clipRef.id; // Get the ID here
 
@@ -229,6 +244,8 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
             explicit: songExplicit,
             layerArtistIds,
             volumes: Object.keys(volumes).length > 0 ? volumes : FieldValue.delete(),
+            // (Older app versions don't send sharing: keep what the tape had)
+            ...(askedVisibility !== undefined ? sharingFields : {}),
             editedAt: Date.now(),
             layerReplacedAt: Date.now(),
         });
@@ -266,6 +283,9 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         layerArtistIds,
         // The mix: clipId -> volume 0..1, for layers not at full volume
         ...(Object.keys(volumes).length > 0 ? { volumes } : {}),
+        // Who it's shared with (see audience.ts)
+        visibility: sharing.visibility,
+        ...(sharing.groupId ? { groupId: sharing.groupId } : {}),
     })
 });
 

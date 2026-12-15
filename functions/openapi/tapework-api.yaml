@@ -530,6 +530,10 @@ paths:
                 type: string
               volumes:
                 type: string
+              visibility:
+                type: string
+              groupId:
+                type: string
       x-google-backend:
         address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/updateComposite
         protocol: h2
@@ -544,6 +548,99 @@ paths:
           description: Not the tape's artist
         404:
           description: Tape not found
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /get-groups:
+    get:
+      summary: The signed-in user's sharing groups and followers
+      operationId: get-groups
+      produces:
+        - application/json
+      x-google-backend:
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/getGroups
+        protocol: h2
+      responses:
+        200:
+          description: Groups and followers
+        401:
+          description: Unauthorized
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /save-group:
+    post:
+      summary: Make or change one of the signed-in user's sharing groups
+      operationId: save-group
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - name
+              - memberIds
+            properties:
+              groupId:
+                type: string
+              name:
+                type: string
+              memberIds:
+                type: array
+                items:
+                  type: string
+      x-google-backend:
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/saveGroup
+        protocol: h2
+      responses:
+        200:
+          description: Saved
+        400:
+          description: Bad request
+        401:
+          description: Unauthorized
+        404:
+          description: Group not found
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /delete-group:
+    post:
+      summary: Delete one of the signed-in user's sharing groups
+      operationId: delete-group
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - groupId
+            properties:
+              groupId:
+                type: string
+      x-google-backend:
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/deleteGroup
+        protocol: h2
+      responses:
+        200:
+          description: Deleted
+        400:
+          description: Bad request
+        401:
+          description: Unauthorized
         500:
           description: Internal server error
       security:

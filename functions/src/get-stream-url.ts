@@ -6,6 +6,7 @@ import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import { clipsWithUrls } from "./clip-urls";
 import { isVisibleTo } from "./moderation";
+import { audienceFor } from "./audience";
 
 export type Composite = {
     clipIds: string[];
@@ -53,8 +54,9 @@ const getClipUrl = (db: Firestore) => gatewayOnly.https
 
         try {
             const doc = await db.collection("composites").doc(clipId).get();
-            // Hidden by moderation (except to its own artist) or removed: gone
-            if (!doc.exists || !isVisibleTo(doc.data(), uid)) {
+            // Hidden by moderation (except to its own artist) or removed: gone.
+            // Not shared with you: the same, so it can't be told apart.
+            if (!doc.exists || !isVisibleTo(doc.data(), uid) || !(await audienceFor(db, uid).canSee(doc.data()))) {
                 response.status(404).send("Song not found");
                 return;
             }

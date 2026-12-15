@@ -21,6 +21,7 @@ import sendFeedback from "./send-feedback";
 import { checkReportedSong, onBanDecision, onModerationDecision } from "./moderation";
 import { analyzeRecording, analyzeReplacedRecording } from "./analyze-recording";
 import updateComposite from "./update-composite";
+import { deleteGroup, getGroups, saveGroup } from "./groups";
 import { DATABASE, PROJECT_ID } from "./env";
 import { blockArtist, deleteAccount } from "./account";
 
@@ -45,6 +46,9 @@ exports.likeClip = likeClip(db);
 exports.getLikedClips = getLikedClips(db);
 exports.deleteComposite = deleteComposite(db);
 exports.updateComposite = updateComposite(db);
+exports.getGroups = getGroups(db);
+exports.saveGroup = saveGroup(db);
+exports.deleteGroup = deleteGroup(db);
 exports.sendFeedback = sendFeedback(db);
 // Reported songs: AI check, your decisions, and ban appeals
 exports.checkReportedSong = checkReportedSong;

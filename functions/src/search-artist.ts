@@ -7,6 +7,7 @@ import { Firestore } from "firebase-admin/firestore";
 import { isExplicit, userBlocksExplicit } from "./explicit";
 import { userBlockedSet } from "./blocking";
 import { isVisible } from "./moderation";
+import { isPublic } from "./audience";
 
 const MAX_RESULTS = 10;
 // The artist and song lists are kept in memory this long per server, so
@@ -14,7 +15,7 @@ const MAX_RESULTS = 10;
 const CACHE_MS = 60 * 1000;
 
 type ArtistHit = { userId: string; name: string; handle: string };
-type SongHit = { compositeId: string; title: string; artistId: string; artistName: string; uploadedAt: string; explicit: boolean };
+type SongHit = { compositeId: string; title: string; artistId: string; artistName: string; uploadedAt: string; explicit: boolean; isPublic: boolean };
 
 let cache: { at: number; artists: ArtistHit[]; songs: SongHit[] } | null = null;
 
@@ -28,7 +29,7 @@ const searchable = async (db: Firestore) => {
     if (cache && Date.now() - cache.at < CACHE_MS) return cache;
     const [users, composites] = await Promise.all([
         db.collection("users").select("userId", "name", "handle").get(),
-        db.collection("composites").select("title", "artistId", "artistName", "uploadedAt", "reported", "explicit", "hidden", "removed").get(),
+        db.collection("composites").select("title", "artistId", "artistName", "uploadedAt", "reported", "explicit", "hidden", "removed", "visibility").get(),
     ]);
     const artists = users.docs
         .map((doc) => ({
@@ -46,6 +47,7 @@ const searchable = async (db: Firestore) => {
             artistName: (doc.data().artistName as string) || "",
             uploadedAt: (doc.data().uploadedAt as string) || "",
             explicit: isExplicit(doc.data()),
+            isPublic: isPublic(doc.data()),
         }))
         .filter((song) => song.title && song.artistId);
     cache = { at: Date.now(), artists, songs };
@@ -97,7 +99,10 @@ const searchArtists = (db: Firestore) => gatewayOnly.https
             ]);
             // Explicit songs are left out for listeners who block them (but
             // never their own), and people you blocked don't come up at all
+            // Search finds public tapes, and your own whoever they're shared
+            // with (others' restricted tapes are in your feed and their page)
             const songs = allSongs
+                .filter((song) => song.isPublic || song.artistId === uid)
                 .filter((song) => !hideExplicit || !song.explicit || song.artistId === uid)
                 .filter((song) => !blocked.has(song.artistId));
             const artists = allArtists.filter((artist) => !blocked.has(artist.userId));
