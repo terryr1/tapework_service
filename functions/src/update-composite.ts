@@ -50,6 +50,33 @@ const updateComposite = (db: Firestore) => gatewayOnly.https
             response.status(400).send({ error: "bad_request", message: "compositeId is required" });
             return;
         }
+        // Only who can hear it (no name, layers or mix): used to put a private
+        // tape in a new group so it can be shared by link
+        if (title === undefined && clipIds === undefined && volumes === undefined && visibility !== undefined) {
+            try {
+                const ref = db.collection("composites").doc(compositeId);
+                const tape = await ref.get();
+                if (!tape.exists) {
+                    response.status(404).send({ error: "not_found", message: "Tape not found" });
+                    return;
+                }
+                if (tape.get("artistId") !== uid) {
+                    response.status(403).send({ error: "forbidden", message: "You can only edit your own tapes" });
+                    return;
+                }
+                const sharing = await checkSharing(db, uid, visibility, groupId);
+                if ("error" in sharing) {
+                    response.status(400).send({ error: "bad_sharing", message: sharing.error });
+                    return;
+                }
+                await ref.update({ visibility: sharing.visibility, groupId: sharing.groupId ?? FieldValue.delete(), editedAt: Date.now() });
+                response.status(200).send({ compositeId, visibility: sharing.visibility, groupId: sharing.groupId });
+            } catch (error) {
+                console.error("Error changing who can hear a tape:", error);
+                response.status(500).send({ error: "internal", message: "Internal server error" });
+            }
+            return;
+        }
         const name = typeof title === "string" ? title.trim() : "";
         if (!name || name.length > MAX_TITLE_LENGTH) {
             response.status(400).send({ error: "bad_title", message: `Give your tape a name (up to ${MAX_TITLE_LENGTH} characters).` });

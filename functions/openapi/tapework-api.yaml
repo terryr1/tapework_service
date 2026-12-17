@@ -519,8 +519,6 @@ paths:
             type: object
             required:
               - compositeId
-              - title
-              - clipIds
             properties:
               compositeId:
                 type: string
@@ -548,6 +546,82 @@ paths:
           description: Not the tape's artist
         404:
           description: Tape not found
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /share-tape:
+    post:
+      summary: The link to share a tape the signed-in user can hear
+      operationId: share-tape
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - compositeId
+            properties:
+              compositeId:
+                type: string
+      x-google-backend:
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/shareTape
+        protocol: h2
+      responses:
+        200:
+          description: The link, or needsGroup for a private tape
+        400:
+          description: Bad request
+        401:
+          description: Unauthorized
+        404:
+          description: Not available
+        500:
+          description: Internal server error
+      security:
+        - firebase: []
+  /join-tape:
+    post:
+      summary: Open a shared tape link (joins the tape's group when the code is right)
+      operationId: join-tape
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - compositeId
+            properties:
+              compositeId:
+                type: string
+              code:
+                type: string
+      x-google-backend:
+        address: https://us-central1-{{PROJECT_ID}}.cloudfunctions.net/joinTape
+        protocol: h2
+      responses:
+        200:
+          description: You can hear it
+        400:
+          description: Bad request
+        401:
+          description: Unauthorized
+        403:
+          description: Followers only
+        404:
+          description: Not available
+        409:
+          description: Group is full
         500:
           description: Internal server error
       security:

@@ -5,6 +5,7 @@ import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { Firestore } from "firebase-admin/firestore";
 import { groupRef, MAX_GROUP_MEMBERS, MAX_GROUP_NAME, MAX_GROUPS } from "./audience";
+import { newInviteCode } from "./share";
 
 /**
  * Sharing groups: a name and some people, made by an artist to share tapes
@@ -101,12 +102,10 @@ export const saveGroup = (db: Firestore) => gatewayOnly.https
             response.status(400).send({ error: "bad_members", message: "Pick who's in the group." });
             return;
         }
-        // You always see your own tapes, so you're never a member
+        // You always see your own tapes, so you're never a member. A group can
+        // start with no one: people join it by opening a link to one of its
+        // tapes (see share.ts).
         const members = [...new Set(memberIds as string[])].filter((id) => id !== uid);
-        if (members.length === 0) {
-            response.status(400).send({ error: "no_members", message: "Pick at least one person." });
-            return;
-        }
         if (members.length > MAX_GROUP_MEMBERS) {
             response.status(400).send({ error: "too_many", message: `Groups can have up to ${MAX_GROUP_MEMBERS} people.` });
             return;
@@ -147,7 +146,7 @@ export const saveGroup = (db: Firestore) => gatewayOnly.https
                 return;
             }
             const ref = groups.doc();
-            await ref.set({ name: groupName, memberIds: members, createdAt: Date.now(), updatedAt: Date.now() });
+            await ref.set({ name: groupName, memberIds: members, inviteCode: newInviteCode(), createdAt: Date.now(), updatedAt: Date.now() });
             response.status(200).send({ groupId: ref.id, name: groupName, memberIds: members });
         } catch (error) {
             console.error("Error saving group:", error);

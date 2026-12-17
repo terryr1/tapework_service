@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["3V63D9WWPR.com.tapework"],
+        "components": [
+          { "/": "/t/*", "comment": "Shared tapes open in the app" }
+        ]
+      }
+    ]
+  }
+}
