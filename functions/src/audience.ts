@@ -101,22 +101,3 @@ export const checkSharing = async (
     if (!group.exists) return { error: "That group doesn't exist anymore" };
     return { visibility: "group", groupId };
 };
-
-/**
- * Uploaded tracks (audio picked from the Files app, not recorded in the app)
- * can only be heard by the artist's private and group tapes: a band's own
- * bounces and stems stay inside the band. A tape with an uploaded track in
- * any layer follows the same rule, so recording over one can't make it public.
- */
-export const UPLOADED_TRACK_MESSAGE =
-    "A tape with an uploaded track can only be private or shared with a group.";
-
-/** Sharing that anyone outside a group or the artist could reach */
-export const isWideSharing = (visibility: Visibility) => visibility === "public" || visibility === "followers";
-
-/** Whether any of these layers is an uploaded track */
-export const anyLayerImported = async (db: Firestore, clipIds: string[]) => {
-    if (clipIds.length === 0) return false;
-    const docs = await db.getAll(...clipIds.map((id) => db.collection("clips").doc(id)));
-    return docs.some((d) => d.get("imported") === true);
-};

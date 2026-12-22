@@ -6,7 +6,7 @@ import path from "path";
 import { parseStream } from "music-metadata";
 import { FieldValue, Firestore } from "firebase-admin/firestore";
 import { moderateImage } from "./moderate-image";
-import { checkSharing, isWideSharing } from "./audience";
+import { checkSharing } from "./audience";
 import { anyLayerExplicit } from "./explicit";
 import { countRecording, DURATION_SLACK_SECONDS, MAX_LAYERS, MAX_RECORDING_SECONDS } from "./upload-limits";
 import { PENDING_PREFIX, processPendingProfileImage, RESIZED_FLAG, resizeProfileImage } from "./resize-profile-image";
@@ -190,6 +190,10 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         console.warn(`Sharing ${askedVisibility}/${askedGroupId} no longer valid (${sharing.error}): saving as private`);
         sharing = { visibility: "private", groupId: null };
     }
+    const sharingFields = sharing.visibility === "public"
+        ? { visibility: "public" as const, groupId: FieldValue.delete() }
+        : { visibility: sharing.visibility, groupId: sharing.groupId ?? FieldValue.delete() };
+
     const clipRef = db.collection("clips").doc();
     const clipId = clipRef.id; // Get the ID here
 
@@ -199,20 +203,6 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
     // get the tape (see blocking.ts)
     const layerDocs = clipIds.length > 0 ? await db.getAll(...clipIds.map((id) => db.collection("clips").doc(id))) : [];
     const layerArtistIds = [...new Set([userId, ...layerDocs.map((d) => d.get("artistId")).filter((a): a is string => typeof a === "string")])];
-
-    // An uploaded track (audio picked from Files, signed into the upload
-    // link), or a layer recorded over one: the tape stays private or in a
-    // group, never public (see audience.ts). The link already refuses that,
-    // so this only catches an upload made another way.
-    const importedUpload = event.data.metadata?.['imported'] === 'true';
-    const hasImported = importedUpload || layerDocs.some((d) => d.get("imported") === true);
-    if (hasImported && isWideSharing(sharing.visibility)) {
-        console.warn(`Uploaded track in a ${sharing.visibility} tape: saving as private`);
-        sharing = { visibility: "private", groupId: null };
-    }
-    const sharingFields = sharing.visibility === "public"
-        ? { visibility: "public" as const, groupId: FieldValue.delete() }
-        : { visibility: sharing.visibility, groupId: sharing.groupId ?? FieldValue.delete() };
 
     // we need to make this a composite, how?
     await clipRef.set({
@@ -224,8 +214,6 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         uploadedAt: metadata[0].timeCreated,
         plays: 0,
         explicit: markedExplicit,
-        // Audio picked from Files, not recorded in the app
-        ...(importedUpload ? { imported: true } : {}),
     })
 
     clipIds.push(clipId);
@@ -257,8 +245,7 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
             layerArtistIds,
             volumes: Object.keys(volumes).length > 0 ? volumes : FieldValue.delete(),
             // (Older app versions don't send sharing: keep what the tape had)
-            ...(askedVisibility !== undefined || hasImported ? sharingFields : {}),
-            hasImported: hasImported ? true : FieldValue.delete(),
+            ...(askedVisibility !== undefined ? sharingFields : {}),
             editedAt: Date.now(),
             layerReplacedAt: Date.now(),
         });
@@ -299,8 +286,6 @@ const generateClipMetadata = (db: Firestore) => onObjectFinalized({ bucket, memo
         // Who it's shared with (see audience.ts)
         visibility: sharing.visibility,
         ...(sharing.groupId ? { groupId: sharing.groupId } : {}),
-        // Some layer is an uploaded track: the tape stays private or in a group
-        ...(hasImported ? { hasImported: true } : {}),
     })
 });
 
