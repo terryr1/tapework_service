@@ -2,6 +2,7 @@
 
 import * as admin from "firebase-admin";
 import { Firestore } from "firebase-admin/firestore";
+import { ENV } from "./env";
 
 /**
  * Recording limits:
@@ -21,7 +22,9 @@ import { Firestore } from "firebase-admin/firestore";
 export const MAX_RECORDING_SECONDS = 3 * 60;
 // A little slack for encoder padding at the end of a full-length take
 export const DURATION_SLACK_SECONDS = 1.5;
-export const MAX_RECORDINGS_PER_DAY = 5;
+// Production: 5 a day. Beta has no limit: every beta account is treated as
+// premium, so testers can save as many as they like.
+export const MAX_RECORDINGS_PER_DAY = ENV === "beta" ? Number.POSITIVE_INFINITY : 5;
 // Most layers a song can have, the new recording included
 export const MAX_LAYERS = 9;
 export const LIMIT_TIME_ZONE = "America/New_York";
@@ -38,8 +41,10 @@ export const recordingsToday = (userData: admin.firestore.DocumentData | undefin
  * Counts one saved recording for today. Returns false (and counts nothing)
  * if the user is already at the daily limit.
  */
-export const countRecording = (db: Firestore, uid: string) =>
-    db.runTransaction(async (tx) => {
+export const countRecording = async (db: Firestore, uid: string) => {
+    // No limit (beta): nothing to count, so no database write either
+    if (!Number.isFinite(MAX_RECORDINGS_PER_DAY)) return true;
+    return db.runTransaction(async (tx) => {
         const ref = db.collection("users").doc(uid);
         const snap = await tx.get(ref);
         const used = recordingsToday(snap.data());
@@ -47,3 +52,4 @@ export const countRecording = (db: Firestore, uid: string) =>
         tx.set(ref, { recordingsDay: limitDay(), recordingsToday: used + 1 }, { merge: true });
         return true;
     });
+};
