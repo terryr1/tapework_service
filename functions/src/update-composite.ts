@@ -4,7 +4,7 @@ import { gatewayOnly } from "./gateway-only";
 import * as admin from "firebase-admin";
 import { Request, Response } from "express";
 import { FieldValue, Firestore } from "firebase-admin/firestore";
-import { checkSharing } from "./audience";
+import { anyLayerImported, checkSharing, isWideSharing, UPLOADED_TRACK_MESSAGE, Visibility } from "./audience";
 
 // "clipId:0.60,clipId:1.00", the same format as the upload link's mix
 const VOLUMES_FORMAT = /^[A-Za-z0-9]{1,40}:(0(\.\d{1,3})?|1(\.0{1,3})?)(,[A-Za-z0-9]{1,40}:(0(\.\d{1,3})?|1(\.0{1,3})?))*$/;
@@ -67,6 +67,11 @@ const updateComposite = (db: Firestore) => gatewayOnly.https
                 const sharing = await checkSharing(db, uid, visibility, groupId);
                 if ("error" in sharing) {
                     response.status(400).send({ error: "bad_sharing", message: sharing.error });
+                    return;
+                }
+                // A tape with an uploaded track can't be made public
+                if (isWideSharing(sharing.visibility) && (tape.get("hasImported") === true || await anyLayerImported(db, tape.get("clipIds") ?? []))) {
+                    response.status(400).send({ error: "uploaded_track_private", message: UPLOADED_TRACK_MESSAGE });
                     return;
                 }
                 await ref.update({ visibility: sharing.visibility, groupId: sharing.groupId ?? FieldValue.delete(), editedAt: Date.now() });
@@ -139,18 +144,29 @@ const updateComposite = (db: Firestore) => gatewayOnly.https
             const layerDocs = kept.length > 0 ? await db.getAll(...kept.map((id) => db.collection("clips").doc(id))) : [];
             const layerArtistIds = [...new Set([uid, ...layerDocs.map((d) => d.get("artistId")).filter((a): a is string => typeof a === "string")])];
 
+            // Your layer, to rename it, and to see whether it's an uploaded track
+            const ownClip = db.collection("clips").doc(ownClipId);
+            const ownSnap = await ownClip.get();
+
+            // An uploaded track in any layer keeps the tape private or in a
+            // group (see audience.ts)
+            const hasImported = ownSnap.get("imported") === true || layerDocs.some((d) => d.get("imported") === true);
+            if (hasImported && sharingFields.visibility !== undefined && isWideSharing(sharingFields.visibility as Visibility)) {
+                response.status(400).send({ error: "uploaded_track_private", message: UPLOADED_TRACK_MESSAGE });
+                return;
+            }
+
             const batch = db.batch();
             batch.update(ref, {
                 title: name,
                 clipIds: nextClipIds,
                 volumes: Object.keys(mix).length > 0 ? mix : FieldValue.delete(),
                 layerArtistIds,
+                hasImported: hasImported ? true : FieldValue.delete(),
                 ...sharingFields,
                 editedAt: Date.now(),
             });
             // The tape's name shows from your layer in players, so rename it too
-            const ownClip = db.collection("clips").doc(ownClipId);
-            const ownSnap = await ownClip.get();
             if (ownSnap.exists && ownSnap.get("artistId") === uid) {
                 batch.update(ownClip, { title: name });
             }

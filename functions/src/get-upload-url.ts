@@ -16,7 +16,7 @@ const VOLUME_FORMAT = /^(0(\.\d{1,3})?|1(\.0{1,3})?)$/;
 const VOLUMES_FORMAT = /^([A-Za-z0-9]{1,40}:(0(\.\d{1,3})?|1(\.0{1,3})?)(,|$))*$/;
 
 import { BUCKET as bucketName, DATABASE } from "./env";
-import { checkSharing } from "./audience";
+import { anyLayerImported, checkSharing, isWideSharing, UPLOADED_TRACK_MESSAGE } from "./audience";
 
 /**
  * Cloud Function to generate a signed URL for uploading files to GCS.
@@ -49,6 +49,14 @@ const getUploadUrl = gatewayOnly.https
 
     if (mediaType !== "clip" && mediaType !== "image") {
       response.status(400).send("Invalid mediaType");
+      return;
+    }
+
+    // An uploaded track (audio picked from Files): mp3 or m4a, with a
+    // lowercase extension (the upload trigger reads it from the file name)
+    const imported = mediaType === "clip" && request.body.imported === true;
+    if (imported && !/\.(mp3|m4a)$/.test(String(fileName))) {
+      response.status(400).send({ error: "bad_file", message: "Upload an mp3 or m4a file." });
       return;
     }
 
@@ -95,6 +103,14 @@ const getUploadUrl = gatewayOnly.https
     if ("error" in sharing) {
       response.status(400).send({ error: "bad_sharing", message: sharing.error });
       return;
+    }
+    // An uploaded track, or a tape recorded over one, can't be public
+    if (mediaType === "clip" && isWideSharing(sharing.visibility)) {
+      const keptIds = typeof clipIds === "string" ? clipIds.split(",").filter(Boolean) : [];
+      if (imported || await anyLayerImported(getFirestore(DATABASE), keptIds)) {
+        response.status(400).send({ error: "uploaded_track_private", message: UPLOADED_TRACK_MESSAGE });
+        return;
+      }
     }
     if (mediaType === "clip") {
       if (recordingsToday(userDoc.data()) >= MAX_RECORDINGS_PER_DAY) {
@@ -145,11 +161,15 @@ const getUploadUrl = gatewayOnly.https
             // (Editing always sends it, so a tape can be changed back to public)
             ...(sharing.visibility !== "public" || replaceCompositeId ? { 'x-goog-meta-visibility': sharing.visibility } : {}),
             ...(sharing.groupId ? { 'x-goog-meta-group-id': sharing.groupId } : {}),
+            // An uploaded track (signed, so it can't be added or dropped in transit)
+            ...(imported ? { 'x-goog-meta-imported': 'true' } : {}),
           },
         }
         : {}),
       conditions: [
-        ['content-length-range', 0, 5 * 1024 * 1024] // min 0, max 5MB
+        // Recordings made in the app are about 1 MB a minute; an uploaded mp3
+        // can be bigger (3 minutes at 320 kbps is about 7 MB)
+        ['content-length-range', 0, (imported ? 10 : 5) * 1024 * 1024]
       ],
     };
 
