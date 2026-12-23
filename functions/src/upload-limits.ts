@@ -33,9 +33,14 @@ export const LIMIT_TIME_ZONE = "America/New_York";
 export const limitDay = (now = new Date()) =>
     new Intl.DateTimeFormat("en-CA", { timeZone: LIMIT_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
-/** How many recordings this user has saved today */
+/**
+ * How many recordings this user has saved today. Accounts with
+ * unlimitedUploads: true (set by hand, e.g. the ccMixter seed accounts)
+ * always count as 0, so the daily limit never applies to them.
+ */
 export const recordingsToday = (userData: admin.firestore.DocumentData | undefined) =>
-    userData?.recordingsDay === limitDay() ? Number(userData?.recordingsToday ?? 0) : 0;
+    userData?.unlimitedUploads === true ? 0
+        : userData?.recordingsDay === limitDay() ? Number(userData?.recordingsToday ?? 0) : 0;
 
 /**
  * Counts one saved recording for today. Returns false (and counts nothing)
@@ -47,6 +52,7 @@ export const countRecording = async (db: Firestore, uid: string) => {
     return db.runTransaction(async (tx) => {
         const ref = db.collection("users").doc(uid);
         const snap = await tx.get(ref);
+        if (snap.get("unlimitedUploads") === true) return true;
         const used = recordingsToday(snap.data());
         if (used >= MAX_RECORDINGS_PER_DAY) return false;
         tx.set(ref, { recordingsDay: limitDay(), recordingsToday: used + 1 }, { merge: true });
